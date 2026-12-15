@@ -1,0 +1,164 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Turn your notebook manga into a finished chapter."><title>InkFold Studio</title><link rel="stylesheet" href="studio.css?v=15"><body data-mode="draw">
+<svg class="iconDefs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><symbol id="i-pen" viewBox="0 0 24 24"><path d="m5 15 9-9 4 4-9 9-5 1zM12 8l4 4"/></symbol><symbol id="i-erase" viewBox="0 0 24 24"><path d="m5 13 7-8a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-6 7H9zM9 9l7 7m-4 3h8"/></symbol><symbol id="i-fill" viewBox="0 0 24 24"><path d="m4 12 7-8 7 8-7 7a2 2 0 0 1-3 0l-4-4a2 2 0 0 1 0-3zM4 13h13M8 3l7 8m5 5c-2 2-2 4 0 4s2-2 0-4z"/></symbol><symbol id="i-select" viewBox="0 0 24 24"><path stroke-dasharray="2 2" d="M20 10c0 4-4 7-9 7s-8-2-8-6 4-7 9-7 8 2 8 6Z"/><path d="M13 17c1 2 3 3 5 3"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14m-3 0h6"/></symbol><symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16"/></symbol><symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol><symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6c0 4-2 6-6 6h-1c-2 0-3-1-4-2l-4-5a1.6 1.6 0 0 1 2-2z"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M10 5 5 10l5 5M5 10h9a5 5 0 0 1 5 5v3"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="m14 5 5 5-5 5m5-5h-9a5 5 0 0 0-5 5v3"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8 5-8 5-8-5zM4 13l8 5 8-5m-16 4 8 5 8-5"/></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3.4"/></symbol><symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol></svg>
+<header class="topbar">
+ <div class="brand"><div class="brandMark" aria-hidden="true"></div><div>InkFold<span>STUDIO</span></div></div>
+ <nav class="modebar" aria-label="Workspace">
+ <button data-mode="scan" aria-pressed="false"><span>01</span> Scan</button><button data-mode="draw" aria-pressed="true"><span>02</span> Draw</button><button data-mode="chapter" aria-pressed="false"><span>03</span> Chapter</button>
+ </nav>
+ <div class="topActions"><span id="save" class="save" role="status">● LOCAL WORKSPACE</span><button id="projects" aria-haspopup="dialog">Chapters</button><button id="exitSample" hidden>Exit sample</button><button class="accent" id="export" hidden><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-export"></use></svg><span class="uiLabel">Export</span></button></div>
+</header>
+<main class="shell">
+ <section id="welcome" hidden aria-label="Start a manga chapter">
+  <div class="welcomeCopy">
+   <div class="eyebrow">THE PAPER-TO-MANGA EDITOR</div><h1>Drawn on paper.<br class="welcomeBreak"> Ready to share.</h1>
+   <p>Turn a notebook photo into clean ink and a finished chapter, without redrawing your art.</p>
+   <div class="welcomeActions"><button id="firstPage" class="accent"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg><span class="uiLabel">Add your first page</span></button><button id="trySample">Try a sample</button></div>
+   <details class="welcomeOther"><summary>More ways to start</summary><div class="welcomeActions"><button id="startBlank">Blank page</button><button id="startRestore">Open project backup</button><button id="welcomeRecovery">Recover saved work</button></div></details>
+  </div>
+  <figure class="welcomeProof" aria-label="Night Bus sample before and after InkFold cleanup">
+   <div class="proofHeading"><span>THE INK TEST</span><span>NIGHT BUS · SAMPLE 01</span></div>
+   <div class="proofGrid">
+    <div class="proofTile"><canvas id="proofBefore" width="430" height="442" role="img" aria-label="Sample comic before cleanup"></canvas><span><b>01</b> Source image</span></div>
+    <div class="proofTile after"><canvas id="proofAfter" width="430" height="442" role="img" aria-label="The same sample after cleanup"></canvas><span><b>02</b> Cleaned ink</span></div>
+   </div>
+   <figcaption>Same sample. Original marks, cleaner paper.</figcaption>
+  </figure>
+ </section>
+ <section class="stage" id="stage" aria-label="Page workspace">
+  <div class="stageHead">
+   <div class="stageMeta"><div id="pageLabel" class="eyebrow">PAGE 01</div><h1 id="workTitle">Drawing desk</h1><p id="workSubtitle">Your page, front and center.</p></div>
+   <div class="stageActions" id="stageActions">
+    <button id="undo" title="Undo last page edit" disabled aria-label="Undo"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-undo"></use></svg><span class="uiLabel">Undo</span></button>
+    <button id="redo" title="Redo last undone page edit" disabled aria-label="Redo"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-redo"></use></svg><span class="uiLabel">Redo</span></button>
+    <button id="source" aria-pressed="false">Original</button>
+    <button id="fit">Straighten</button>
+    <button id="settingsToggle" aria-controls="controls" aria-expanded="false" hidden>Settings</button><button id="inspectToggle" aria-controls="controls" aria-expanded="true">Panels</button>
+   </div>
+  </div>
+  <section id="desktopDock" class="desktopDock" aria-label="Tool dock" hidden>
+  <div class="dockLine"><div id="desktopToolSlot"></div><div id="desktopViewSlot"></div><div id="desktopPageSlot"></div></div>
+ </section>
+  <div id="mobileToolSlot"><div class="toolbelt" id="toolbelt"><div class="tools" id="tools" aria-label="Drawing tools">
+   <button data-tool="pen" aria-pressed="true"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-pen"></use></svg><span class="uiLabel">Pen</span></button><button data-tool="erase" aria-pressed="false"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-erase"></use></svg><span class="uiLabel">Eraser</span></button><button data-tool="fill" aria-pressed="false"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-fill"></use></svg><span class="uiLabel">Fill</span></button><button data-tool="select" aria-pressed="false"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-select"></use></svg><span class="uiLabel">Select</span></button><button data-tool="text" aria-pressed="false"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-text"></use></svg><span class="uiLabel">Text</span></button><button data-tool="panel" aria-pressed="false"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-panel"></use></svg><span class="uiLabel">Panel</span></button>
+  </div></div>
+   <div class="scanActions" id="scanActions" hidden><button id="upload" class="primaryGhost"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg><span class="uiLabel">Import photos</span></button><button id="camera"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-camera"></use></svg><span class="uiLabel">Camera</span></button></div>
+  </div><div id="mobileViewSlot"><div id="viewbar" class="viewbar" aria-label="Canvas view">
+   <button id="fitView" title="Fit page to viewport" aria-label="Fit page"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-fit"></use></svg><span class="uiLabel">Fit</span></button><button id="zoomOut" aria-label="Zoom out"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-minus"></use></svg></button><output id="zoomRead" aria-label="Canvas zoom"></output><button id="zoomIn" aria-label="Zoom in"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg></button><button id="actualSize" title="One canvas pixel per display pixel" aria-label="100% (actual size)">1:1</button><button id="panView" aria-pressed="false" title="Drag to pan; hold Space on desktop" aria-label="Hand"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-hand"></use></svg><span class="uiLabel">Hand</span></button>
+  </div></div><div id="workState" class="workState" role="status"></div><div class="board"><div id="viewport" class="artViewport" tabindex="0" aria-label="Zoomable canvas viewport"><div class="artBounds"><div class="artSurface"><canvas id="art" aria-label="Manga drawing canvas"></canvas><svg id="eraserCursor" aria-hidden="true" focusable="false" hidden><ellipse class="eraserHalo"></ellipse><ellipse class="eraserEdge"></ellipse></svg></div></div></div><div class="matSize" id="dim"></div></div>
+  <div id="desktopInspectorSlot"></div>
+  <div class="stageFoot"><span id="hint">Draw on the selected layer.</span><span class="localNote">Local to this device</span></div>
+ </section>
+ <div id="mobileInspectorSlot"><aside class="controls" id="controls" aria-label="Workspace controls"><header class="inspectorBar"><strong id="inspectorTitle">Tool settings</strong><button type="button" id="closeInspector">Done</button></header>
+  <section id="scanPanel" hidden>
+   <section id="batchReview" hidden aria-label="Batch cleanup review">
+    <strong>Approve the first page</strong><p id="batchCount"></p>
+    <div class="batchButtons"><button id="approveBatch" class="accent">Use this cleanup for the batch</button><button id="batchOneByOne">Crop remaining one by one</button><button id="discardBatch">Stop batch</button></div>
+   </section>
+   <div class="eyebrow">01 / CAPTURE</div><h2>Scan lab</h2><p>Bring in a page, straighten it, then tune the paper and ink.</p>
+   <div class="line"></div>
+   <div class="scanOptions"><button id="keepPencil">Keep pencil</button><button id="cleanInk">Clean ink</button><button id="compareScan" aria-pressed="false">Compare</button><button id="finishScan" class="primaryGhost">Edit this page</button><button id="applyBatchCleanup" hidden>Apply cleanup to this batch</button></div>
+   <label class="check"><input type="checkbox" id="removeRules"> Suppress blue notebook lines</label>
+   <label class="check"><input type="checkbox" id="sameCleanup" checked> Use these settings on the next scans</label>
+   <label>Ink threshold <output id="thresholdVal"></output><input id="threshold" type="range" min="35" max="245"></label>
+   <label>Line weight <output id="weightVal"></output><input id="weight" type="range" min="-3" max="3"></label>
+   <label>Keep pencil tones <output id="toneVal"></output><input id="tone" type="range" min="0" max="100"></label>
+   <label class="check"><input type="checkbox" id="light"> Correct uneven lighting</label>
+  </section>
+  <section id="drawPanel">
+   <div class="eyebrow mobileToolTitle">02 / FINISH</div><h2 class="mobileToolTitle">Tools & layers</h2>
+   <div class="inspectorTabs" aria-label="Drawing panels"><button id="showLayers" aria-pressed="true">Layers</button><button id="showContext" aria-pressed="false">Tool settings</button></div>
+   <div id="contextTools"><div id="toolContextName" class="eyebrow">Pen settings</div>
+   <div id="brushPanel" hidden>
+    <label>Tip <select id="brush"><option value="fine">Fine pen</option><option value="ink">Solid brush</option><option value="fade">Soft / shade</option></select></label>
+    <label>Size <output id="sizeVal"></output><input id="size" type="range" min="1" max="78" value="8"></label>
+    <label>Opacity <output id="opacityVal"></output><input id="opacity" type="range" min="8" max="100" value="100"></label>
+    <label class="colorLabel" id="brushColorLabel">Ink color <input type="color" id="color" value="#17171b"></label>
+   </div>
+   <div id="eraserPanel" hidden>
+    <label for="eraserSize">Size <output id="eraserSizeVal"></output><input id="eraserSize" type="range" min="1" max="512" value="48"></label>
+    <label for="hardness">Hardness <output id="hardnessVal"></output><input id="hardness" type="range" min="0" max="100" value="100"></label>
+    <span class="toolNote">0% feathered · 100% crisp</span>
+   </div>
+   <div id="fillPanel" hidden>
+    <label class="colorLabel">Fill color <input type="color" id="fillColor" value="#17171b"></label>
+    <div class="swatches" aria-label="Fill color presets">
+     <button type="button" data-fill-color="#17171b" style="--swatch:#17171b" aria-label="Ink black"></button>
+     <button type="button" data-fill-color="#ffffff" style="--swatch:#ffffff" aria-label="White"></button>
+     <button type="button" data-fill-color="#e76554" style="--swatch:#e76554" aria-label="Coral red"></button>
+     <button type="button" data-fill-color="#4c73d2" style="--swatch:#4c73d2" aria-label="Blue"></button>
+     <button type="button" data-fill-color="#346c57" style="--swatch:#346c57" aria-label="Forest green"></button>
+     <button type="button" data-fill-color="#a98a67" style="--swatch:#a98a67" aria-label="Warm brown"></button>
+    </div>
+    <button id="underInk" type="button">Use color layer under ink</button>
+    <label>Close small gaps <output id="fillGapVal">0 px</output><input type="range" id="fillGap" min="0" max="12" value="0"></label>
+    <label>Fill tolerance <output id="fillToleranceVal">42</output><input type="range" id="fillTolerance" min="8" max="100" value="42"></label>
+    <label>Fill opacity <output id="fillOpacityVal">100%</output><input type="range" id="fillOpacity" min="8" max="100" value="100"></label>
+   </div>
+   <div id="selectPanel" hidden><span id="lassoStatus">Circle part of the active layer, then drag it.</span><button id="clearMask" disabled>Clear selection</button></div>
+   <div id="panelSettings" hidden>
+    <label id="panelListLabel" hidden for="panelItems">Panel <select id="panelItems"><option value="">Choose a panel…</option></select></label>
+    <p id="panelHelp" class="toolNote">Drag to draw a panel. Tap its border to edit.</p><label class="check"><input id="snapPanel" type="checkbox"> Snap panel edges</label>
+    <div id="panelEditor" hidden>
+     <button id="clipPanel" type="button" aria-pressed="false">Clip drawing to this panel</button>
+     <span class="toolNote">Drag its corner handles to resize. Drag inside to move.</span>
+     <label for="panelWeight">Border thickness <output id="panelWeightVal">8 px</output><input type="range" id="panelWeight" min="1" max="40" value="8"></label>
+     <label for="panelOpacity">Border opacity <output id="panelOpacityVal">100%</output><input type="range" id="panelOpacity" min="0" max="100" value="100"></label>
+     <label class="colorLabel">Border color <input type="color" id="panelColor" value="#17171b"></label>
+    </div>
+   </div>
+   <div id="textPanel" hidden>
+    <button id="addText" class="primaryGhost" type="button">＋ Add text</button>
+    <p id="textHelp">Add lettering to the page, then drag the box to position it.</p>
+    <label id="textListLabel" hidden>Text on this page <select id="textItems"></select></label>
+    <div id="textEditor" hidden>
+     <div id="letterLive"><div class="eyebrow">LIVE PREVIEW</div><canvas id="letterPreview" aria-label="Preview of lettering on the page"></canvas></div><label class="letterField">Lettering <textarea id="letter" maxlength="350" rows="2" placeholder="Type dialogue or a caption…"></textarea></label>
+     <label>Font <select id="textFont"><option value="comic">Comic Neue</option><option value="action">Bangers</option><option value="hand">Kalam</option><option value="marker">Permanent Marker</option><option value="classic">Studio Sans</option></select></label>
+     <label>Style <select id="textStyle"><option value="bubble">Oval speech bubble</option><option value="speechBox">Box speech bubble</option><option value="caption">Caption box</option><option value="plain">Plain text</option></select></label>
+     <label>Size <output id="textSizeVal"></output><input type="range" id="textSize" min="12" max="180" value="36"></label>
+     <label id="borderField">Border weight <output id="textBorderVal"></output><input type="range" id="textBorder" min="0" max="24" value="3"></label>
+     <label id="tailField">Tail length <output id="textTailVal"></output><input type="range" id="textTail" min="12" max="145" value="48"></label>
+     <label class="colorLabel">Text color <input type="color" id="textColor" value="#17171b"></label>
+     <div class="letterActions"><button id="showOnPage" type="button">View on page</button><button id="removeText" type="button">Remove</button></div>
+    </div>
+   </div>
+   </div>
+   <div id="layersPanel">
+    <div class="subHead"><span>Stack</span><button id="layerAdd" title="Add drawing layer" aria-label="Add drawing layer">＋</button></div>
+    <div id="layers"></div><p class="layerTip">Swipe left or use ⋯ to reveal Delete.</p>
+    <label>Layer opacity <output id="layerOpacityVal"></output><input id="layerOpacity" type="range" min="0" max="100" value="100"></label>
+    <button id="resetLayer" type="button">Reset this layer’s edits</button>
+   </div>
+  </section>
+ </aside></div>
+ <section class="chapter" id="chapter" aria-label="Chapter workspace" hidden>
+  <div class="chapterHeader">
+   <div class="chapterIdentity"><div class="eyebrow">CHAPTER CONTACT SHEET <span id="count"></span></div>
+    <h1 class="srOnly">Chapter board</h1><label for="title" class="srOnly">Chapter title</label><input id="title" class="chapterTitle" value="Untitled chapter" maxlength="55" placeholder="Untitled chapter" title="Edit chapter title">
+   </div>
+   <div class="chapterActions"><button id="chapterImport" class="accent"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg><span class="uiLabel">Add photos</span></button><button id="add"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg><span class="uiLabel">Blank page</span></button>
+    <details id="chapterMore"><summary title="More chapter actions"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="uiLabel">More</span></summary><div class="chapterMenu"><button id="chapterLibrary">All chapters</button><button id="moveChapter">Back up / Move to another device</button><button id="newChapter">New chapter</button><button id="demo">Try a sample</button></div></details>
+   </div>
+  </div>
+  <div id="pages" class="pageGrid"></div>
+ </section>
+</main>
+<input type="file" accept="image/*" id="file" multiple hidden><input type="file" accept="image/*" capture="environment" id="captureFile" hidden>
+<dialog id="acquire"><div class="dialogHead"><h2>Add your first page</h2><button data-close="acquire" aria-label="Close">✕</button></div><p>Start with a notebook photo. You can select several pages at once.</p><div class="actions"><button id="startCamera">Camera</button><button id="startScan" class="accent">Choose photos</button></div></dialog><dialog id="cameraDialog"><div class="dialogHead"><h2>Frame the paper</h2><button data-close="cameraDialog">✕</button></div><p>Hold the phone parallel to the page and line up all four edges. The corner editor comes next.</p><div class="cameraView"><video id="video" autoplay playsinline muted></video><div class="cameraGuide"><i></i><i></i><i></i><i></i><span>＋</span></div></div><p id="cameraState" role="status">Waiting for camera…</p><div class="actions"><button id="nativeCapture">Use device camera / photo</button><button id="snap" class="accent" disabled>Capture page</button></div></dialog>
+<dialog id="cropDialog"><div class="dialogHead"><h2>Straighten the page</h2><button id="cancelCrop" aria-label="Cancel remaining imports">✕</button></div><p>Drag the four orange points to the corners of the paper. InkFold will flatten the perspective.</p><p id="cropProgress" role="status"></p><label class="curveField">Binding curve <input id="bindingCurve" type="range" min="-30" max="30" value="0"><output id="curveRead">0</output></label><span class="toolNote">Optional: gently straighten bowed lines near the binding.</span><div class="cropFit"><canvas id="crop"></canvas></div><div class="actions"><button id="resetCorners">Reset points</button><button id="skipCrop" hidden>Skip this photo</button><button id="applyCrop" class="accent">Add page</button></div></dialog>
+
+<dialog id="newPageDialog">
+ <div class="dialogHead"><h2>New blank page</h2><button data-close="newPageDialog" aria-label="Close">✕</button></div>
+ <p>Choose the canvas size. Every option keeps the same portrait proportions.</p>
+ <label class="resolutionField">Canvas resolution (long edge)<select id="newResolution"><option value="1320" selected>Standard · 1,320 px</option><option value="1080">1,080 px</option><option value="1920">1,920 px</option><option value="2048">2K · 2,048 px</option><option value="2560">QHD · 2,560 px</option><option value="3840">4K · 3,840 px</option><option value="custom">Custom width and height</option></select></label>
+ <div id="customPage" class="pageSize" hidden><label>Width <input type="number" id="pageW" min="128" max="5000" value="960"></label><label>Height <input type="number" id="pageH" min="128" max="5000" value="1320"></label></div>
+ <output id="newDimensions" class="resolutionNote" aria-live="polite"></output>
+ <div class="actions"><button id="createPage" class="accent">Create page</button></div>
+</dialog>
+<dialog id="exportDialog"><div class="dialogHead"><h2>Export your work</h2><button data-close="exportDialog">✕</button></div><p>Keep your original photo and preserve the chapter as an editable backup.</p><label class="resolutionField">PNG resolution (long edge)<select id="pngResolution"><option value="native">Original canvas size</option><option value="1080">1,080 px</option><option value="1920">1,920 px</option><option value="2048">2K · 2,048 px</option><option value="2560">QHD · 2,560 px</option><option value="3840">4K · 3,840 px</option></select></label><output id="pngDimensions" class="resolutionNote" aria-live="polite"></output><p id="chapterExportSummary" class="resolutionNote"></p><div class="exportBtns"><button id="png">This page • PNG</button><button id="batchPng">Whole chapter • PNG ZIP</button><button id="saveOriginal">Original scan file</button><button id="svg">Clean ink only • SVG paths</button><button id="print">Chapter • Print / PDF</button><button id="backup">Editable project • JSON</button><button id="restore">Open project backup</button><button id="checkpoint">Save recovery point</button><button id="recovery">Recover saved work</button></div><input type="file" accept=".json,application/json" id="projectFile" hidden></dialog>
+<dialog id="libraryDialog">
+ <div class="dialogHead"><h2>Your chapters</h2><button data-close="libraryDialog" aria-label="Close">✕</button></div>
+ <p>Saved separately in this browser. Use a backup to move a chapter to another device.</p>
+ <div id="chapterLibraryList"></div>
+ <div class="actions"><button id="libraryOpenBackup">Open backup</button><button id="libraryNew" class="accent">New chapter</button></div>
+</dialog><dialog id="recoveryDialog"><div class="dialogHead"><h2>Recover saved work</h2><button data-close="recoveryDialog" aria-label="Close">✕</button></div><p>Recovery points stay in this browser. Keep a downloaded JSON backup for another device.</p><div id="recoveryList"></div></dialog><div id="toast" role="status"></div><div id="printPages"></div>
+<script src="studio.js?v=15"></script></body></html>
