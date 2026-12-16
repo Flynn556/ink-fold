@@ -56,7 +56,7 @@ function setInspector(open,jump=false){
 }
 function chooseTool(next){
  if(hand||spaceHand){hand=false;spaceHand=false;handState()}
- if(tool!==next){clearLasso(false);hideEraserCursor();panelDrag=null}tool=next;document.body.dataset.tool=tool;
+ if(tool!==next){clearLasso(false);hideEraserCursor();panelDrag=null;newFrameArmed=false}tool=next;document.body.dataset.tool=tool;
  for(const b of $('tools').children)b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
  updateToolPanels();editHint();render();
 }
@@ -238,7 +238,7 @@ function stepHistory(from,to){
  const p=getPage(),i=from.findLastIndex(e=>e.p===p);if(i===-1)return;
  const state=from.splice(i,1)[0].state;storeStep(to,p);
  for(const k of Object.keys(p))if(!Object.hasOwn(state,k))delete p[k];
- Object.assign(p,state);panelEdit=null;panelDrag=null;caches.delete(p);mask=null;viewOriginal=false;textDrag=null;clearLasso(false);revealLayer=null;refresh();save();
+ Object.assign(p,state);panelEdit=null;panelDrag=null;newFrameArmed=false;caches.delete(p);mask=null;viewOriginal=false;textDrag=null;clearLasso(false);revealLayer=null;refresh();save();
 }
 function undo(){stepHistory(undoSteps,redoSteps)}
 function redo(){stepHistory(redoSteps,undoSteps)}
@@ -252,7 +252,7 @@ function upgradeProject(p){
  return p;
 }
 function add(p){if(project.pages.length>=100){msg('This prototype supports up to 100 pages.');return}project.pages.push(p);selectPage(project.pages.length-1);save()}
-function selectPage(i){resetCanvasView();hideEraserCursor();scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');panelEdit=null;panelDrag=null;project.index=i;viewOriginal=false;mask=null;textDrag=null;clearLasso(false);revealLayer=null;if(activeText?.p!==getPage())activeText=null;refresh()}
+function selectPage(i){resetCanvasView();hideEraserCursor();scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');panelEdit=null;panelDrag=null;newFrameArmed=false;project.index=i;viewOriginal=false;mask=null;textDrag=null;clearLasso(false);revealLayer=null;if(activeText?.p!==getPage())activeText=null;refresh()}
 function button(label,fn,title=label){const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.addEventListener('click',fn);return b}
 function box(cls){const d=document.createElement('div');d.className=cls;return d}
 function pageUI(){const target=$('pages');$('count').textContent=project.pages.length===1?'· 1 PAGE':'· '+project.pages.length+' PAGES';if(mode!=='chapter')return;
@@ -478,7 +478,10 @@ function extract(c,p,cache){
  return cache;
 }
 async function base(p){if(!p.image)return null;let c=caches.get(p);if(!c||c.url!==p.image){c={url:p.image};c.loading=imgFrom(p.image).then(i=>{c.original=blank(p.w,p.h);ctx(c.original).drawImage(i,0,0,p.w,p.h);return c});caches.set(p,c)}await c.loading;return extract(c.original,p,c)}
-function clip(c,m){if(!m)return;c.beginPath();c.rect(...m);c.clip()}
+function clip(c,m){
+ if(Array.isArray(m)&&m.length===4&&m.every(Number.isFinite)){c.beginPath();c.rect(...m);c.clip();return}
+ if(frameMaskOK(m)){c.beginPath();c.rect(...m.bounds);c.clip();polygon(c,m.points);c.clip()}
+}
 const letterStyle=o=>['bubble','speechBox','caption','plain'].includes(o.style)?o.style:(o.bubble?'bubble':'plain');
 const hasTail=style=>style==='bubble'||style==='speechBox';
 const borderWeight=o=>Number.isFinite(o.border)?clamp(o.border,0,24):Math.round(Math.max(2,(Number(o.size)||32)*.055));
@@ -561,6 +564,76 @@ function panelRect(a,b){
  const x=Math.round(Math.min(a[0],b[0])),y=Math.round(Math.min(a[1],b[1]));
  return {kind:'panel',x,y,w:Math.round(Math.max(a[0],b[0]))-x,h:Math.round(Math.max(a[1],b[1]))-y,weight:8,color:'#17171b',opacity:100};
 }
+// Manga frames remain panel ops; their drag bounds are stored in the same page pixels as v15.
+const frameNames={rect:'Rectangle',wide:'Wide strip',tall:'Tall frame',diagonalDown:'Diagonal ↘',diagonalUp:'Diagonal ↗',trapezoid:'Trapezoid',inset:'Inset frame'};
+let newFrameArmed=false;
+const frameShape=o=>Object.hasOwn(frameNames,o.shape)?o.shape:'rect';
+const angledFrame=o=>['diagonalDown','diagonalUp','trapezoid'].includes(frameShape(o));
+const frameSlope=o=>Number.isFinite(o.slope)?clamp(o.slope,0,45):23;
+const frameCorners=o=>[[o.x,o.y],[o.x+o.w,o.y],[o.x+o.w,o.y+o.h],[o.x,o.y+o.h]];
+function frameVertices(o){
+ const pts=frameCorners(o),s=frameSlope(o)/100;
+ switch(frameShape(o)){
+ case 'diagonalDown':pts[1][1]+=o.h*s;pts[3][1]-=o.h*s;break;
+ case 'diagonalUp':pts[0][1]+=o.h*s;pts[2][1]-=o.h*s;break;
+ case 'trapezoid':pts[0][0]+=o.w*s;pts[1][0]-=o.w*s;break;
+ }
+ return pts;
+}
+function frameLine(o){return Math.min(o.weight,o.w/(angledFrame(o)?12:2),o.h/(angledFrame(o)?12:2))}
+function frameInner(o){
+ const pts=frameVertices(o),width=frameLine(o);
+ // Intersect inward half-planes. Steep trapezoids can lose an edge entirely.
+ return pts.reduce((ring,[x,y],i)=>{
+  const next=pts[(i+1)%4],dx=next[0]-x,dy=next[1]-y,n=Math.hypot(dx,dy);
+  const distance=([u,v])=>(dx*(v-y)-dy*(u-x))/n-width;
+  return ring.flatMap((q,j)=>{
+   const p=ring[(j+ring.length-1)%ring.length],a=distance(p),b=distance(q),out=[];
+   if((a>=0)!==(b>=0)){const t=a/(a-b);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])}
+   if(b>=0)out.push(q);return out;
+  });
+ },pts);
+}
+function frameInside(pts,x,y){
+ return pts.every(([a,b],i)=>{const [u,v]=pts[(i+1)%pts.length];return (u-a)*(y-b)-(v-b)*(x-a)>=-0.00001});
+}
+function segmentDistance(x,y,[a,b],[u,v]){
+ const dx=u-a,dy=v-b,t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),0,1);
+ return Math.hypot(x-a-t*dx,y-b-t*dy);
+}
+function frameEdgeDistance(pts,x,y){return Math.min(...pts.map((a,i)=>segmentDistance(x,y,a,pts[(i+1)%pts.length])))}
+function frameMaskOK(m){
+ return m?.kind==='framePolygon'&&Array.isArray(m.points)&&m.points.length<=8&&m.points.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000))&&
+  Array.isArray(m.bounds)&&m.bounds.length===4&&m.bounds.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000);
+}
+function drawFrameRect(a,b,shape){
+ let [x,y]=b;
+ if(shape==='wide'||shape==='tall'){
+  const w=Math.abs(x-a[0]),h=Math.abs(y-a[1]),ratio=shape==='wide'?2.6:0.42;
+  const large=Math.min(w,h*ratio);
+  const width=h<1? w : w<1? h*ratio : large;
+  const height=width/ratio;
+  x=a[0]+(x<a[0]?-1:1)*width;y=a[1]+(y<a[1]?-1:1)*height;
+  const p=getPage(),scale=Math.min(1,(x<a[0]?a[0]:p.w-a[0])/(width||1),(y<a[1]?a[1]:p.h-a[1])/(height||1));
+  x=a[0]+(x-a[0])*scale;y=a[1]+(y-a[1])*scale;
+ }
+ const o=panelRect(a,[x,y]);
+ if(shape!=='rect')o.shape=shape;
+ if(shape==='inset')o.weight=5;
+ return o;
+}
+function syncFrameChoice(){
+ const v=$('panelShape').value,svg=$('panelShapeIcon');
+ const w=v==='tall'?13:31,h=v==='wide'?11:23;
+ svg.querySelector('polygon').setAttribute('points',frameVertices({shape:v,x:(37-w)/2,y:(29-h)/2,w,h}).map(a=>a.join(',')).join(' '));
+ $('panelDrawNew').setAttribute('aria-pressed',String(newFrameArmed));
+ $('panelDrawNew').textContent=newFrameArmed?'Cancel new frame':'Draw new frame';
+ $('panelShapeNote').textContent=newFrameArmed?'Drag on the page to place it, even inside another frame.':'';
+ $('panelShapeNote').hidden=!newFrameArmed;
+}
+$('panelShape').onchange=()=>{newFrameArmed=true;syncFrameChoice();editHint();render()};
+$('panelDrawNew').onclick=()=>{newFrameArmed=!newFrameArmed;syncFrameChoice();editHint();render()};
+
 function listPanels(p){
  return p?p.layers.flatMap((l,i)=>l.ops.filter(op=>op.kind==='panel').map(op=>({op,i}))):[];
 }
@@ -569,14 +642,16 @@ function currentPanel(p=getPage()){
 }
 function syncPanelSettings(){
  const p=getPage(),list=listPanels(p),selected=currentPanel(p),select=$('panelItems');
+ syncFrameChoice();
  select.replaceChildren(new Option('Choose a panel…',''));
  list.forEach(({op,i},k)=>{
-  select.add(new Option('Panel '+pad(k+1)+(layerVisible(p,i)?'':' (hidden)'),String(k),false,op===selected?.op));
+  select.add(new Option('Panel '+pad(k+1)+' · '+frameNames[frameShape(op)]+(layerVisible(p,i)?'':' (hidden)'),String(k),false,op===selected?.op));
  });
  if(!selected)select.value='';
  $('panelListLabel').hidden=!list.length;$('panelEditor').hidden=!selected;$('panelHelp').hidden=!!selected;
  if(selected){
   const o=selected.op;
+  $('panelSlopeField').hidden=!angledFrame(o);$('panelSlope').value=frameSlope(o);$('panelSlopeVal').value=frameSlope(o)+'%';
   $('panelWeight').value=o.weight;$('panelWeightVal').value=o.weight+' px';
   $('clipPanel').setAttribute('aria-pressed',String(panelClip?.p===p&&panelClip.id===o.id));
   $('panelOpacity').value=o.opacity??100;$('panelOpacityVal').value=(o.opacity??100)+'%';$('panelColor').value=o.color;
@@ -584,17 +659,18 @@ function syncPanelSettings(){
 }
 function pickPanel(p,op){
  if(op&&!op.id)op.id=textID();
- selectedPanel=op?{p,id:op.id}:null;panelEdit=null;
+ selectedPanel=op?{p,id:op.id}:null;panelEdit=null;if(op)newFrameArmed=false;
  syncPanelSettings();editHint();render();
 }
 function drawMask(p){
  if(panelClip?.p!==p)return mask;
  const q=listPanels(p).find(e=>e.op.id===panelClip.id)?.op;
  if(!q)return mask;
- const a=Math.min(q.weight,q.w/2,q.h/2),r=[q.x+a,q.y+a,Math.max(0,q.w-a*2),Math.max(0,q.h-a*2)];
- if(!mask)return r;
+ const a=frameLine(q),r=angledFrame(q)?[q.x,q.y,q.w,q.h]:[q.x+a,q.y+a,Math.max(0,q.w-a*2),Math.max(0,q.h-a*2)];
+ const wrap=bounds=>angledFrame(q)?{kind:'framePolygon',points:frameInner(q),bounds}:bounds;
+ if(!mask)return wrap(r);
  const l=Math.max(r[0],mask[0]),t=Math.max(r[1],mask[1]);
- return [l,t,Math.max(0,Math.min(r[0]+r[2],mask[0]+mask[2])-l),Math.max(0,Math.min(r[1]+r[3],mask[1]+mask[3])-t)];
+ return wrap([l,t,Math.max(0,Math.min(r[0]+r[2],mask[0]+mask[2])-l),Math.max(0,Math.min(r[1]+r[3],mask[1]+mask[3])-t)]);
 }
 $('clipPanel').onclick=()=>{
  const p=getPage(),chosen=currentPanel(p);if(!chosen)return;
@@ -604,9 +680,9 @@ $('clipPanel').onclick=()=>{
 function hitPanelEdit(p,[x,y]){
  const ent=currentPanel(p);if(!ent||!layerVisible(p,ent.i))return null;
  const o=ent.op,t=10*p.w/Math.max(1,art.clientWidth);
- const corners=[[o.x,o.y],[o.x+o.w,o.y],[o.x+o.w,o.y+o.h],[o.x,o.y+o.h]];
- for(let i=0;i<4;i++)if(Math.abs(corners[i][0]-x)<=t&&Math.abs(corners[i][1]-y)<=t)return {op:o,corner:i,opposite:corners[(i+2)%4]};
- if(x>o.x+t&&x<o.x+o.w-t&&y>o.y+t&&y<o.y+o.h-t)return {op:o,corner:-1};
+ const corners=frameCorners(o),pts=frameVertices(o);
+ for(let i=0;i<4;i++)if(Math.hypot(pts[i][0]-x,pts[i][1]-y)<=t)return {op:o,corner:i,origin:corners[i],opposite:corners[(i+2)%4]};
+ if(frameInside(pts,x,y)&&frameEdgeDistance(pts,x,y)>Math.min(t,o.w/4,o.h/4))return {op:o,corner:-1};
  return null;
 }
 function snapPanelPoint(p,[x,y],skip=null){
@@ -617,31 +693,30 @@ function snapPanelPoint(p,[x,y],skip=null){
 }
 function panelGesture(d,point){
  const p=d.p,m=d.edit;
- if(!m)return panelRect(snapPanelPoint(p,d.start),snapPanelPoint(p,point));
+ if(!m)return drawFrameRect(snapPanelPoint(p,d.start),snapPanelPoint(p,point),d.shape);
  if(m.corner<0){
   const o=m.op,raw=[o.x+point[0]-d.start[0],o.y+point[1]-d.start[1]],[x,y]=snapPanelPoint(p,raw,o.id);
   return {...o,x:Math.round(clamp(x,0,p.w-o.w)),y:Math.round(clamp(y,0,p.h-o.h))};
  }
- const r=panelRect(m.opposite,snapPanelPoint(p,point,m.op.id));
+ const raw=[clamp(m.origin[0]+point[0]-d.start[0],0,p.w),clamp(m.origin[1]+point[1]-d.start[1],0,p.h)];
+ const r=panelRect(m.opposite,snapPanelPoint(p,raw,m.op.id));
  return {...m.op,x:r.x,y:r.y,w:r.w,h:r.h};
 }
 function panelAtBorder(p,[x,y]){
- const r=art.getBoundingClientRect(),tx=9*p.w/r.width,ty=9*p.h/r.height;
+ const r=art.getBoundingClientRect(),tx=9*p.w/Math.max(1,r.width),ty=9*p.h/Math.max(1,r.height);
  return listPanels(p).reverse().find(({op:o,i})=>{
   if(!layerVisible(p,i))return false;
-  const w=Math.min(o.weight,o.w/2,o.h/2);
-  const outer=x>=o.x-tx&&x<=o.x+o.w+tx&&y>=o.y-ty&&y<=o.y+o.h+ty;
-  const inner=x>o.x+w+tx&&x<o.x+o.w-w-tx&&y>o.y+w+ty&&y<o.y+o.h-w-ty;
-  return outer&&!inner;
+  const pts=frameVertices(o),w=frameLine(o),t=Math.max(tx,ty);
+  return frameEdgeDistance(pts,x,y)<=t+(frameInside(pts,x,y)?w:0);
  })?.op;
 }
 $('panelItems').onchange=e=>{const p=getPage(),v=e.target.value;pickPanel(p,v===''?null:listPanels(p)[Number(v)]?.op)};
-for(const [id,field,unit] of [['panelWeight','weight',' px'],['panelOpacity','opacity','%'],['panelColor','color','']]){
+for(const [id,field,unit] of [['panelWeight','weight',' px'],['panelOpacity','opacity','%'],['panelColor','color',''],['panelSlope','slope','%']]){
  const end=()=>{panelEdit=null};
  $(id).oninput=e=>{
   const p=getPage(),selected=currentPanel(p);if(!selected)return;
   const o=selected.op,value=unit?Number(e.target.value):e.target.value;
-  if(value===(field==='opacity'?(o.opacity??100):o[field]))return;
+  if(value===(field==='opacity'?(o.opacity??100):field==='slope'?frameSlope(o):o[field]))return;
   if(panelEdit?.p!==p||panelEdit.id!==o.id||panelEdit.field!==field){remember(p);panelEdit={p,id:o.id,field}}
   o[field]=value;if(unit)$(id+'Val').value=value+unit;render();save();
  };
@@ -649,9 +724,10 @@ for(const [id,field,unit] of [['panelWeight','weight',' px'],['panelOpacity','op
 }
 function paintPanel(c,o){
  if(o.w<2||o.h<2)return;
- const line=Math.min(o.weight,o.w/2,o.h/2),inset=line/2;
+ const line=frameLine(o),inset=line/2;
  c.globalAlpha*=(o.opacity??100)/100;c.strokeStyle=o.color;c.lineWidth=line;c.lineJoin='miter';
- c.strokeRect(o.x+inset,o.y+inset,o.w-line,o.h-line);
+ if(angledFrame(o)){const pts=frameVertices(o);polygon(c,pts);c.clip();c.lineWidth=2*line;c.stroke()}
+ else c.strokeRect(o.x+inset,o.y+inset,o.w-line,o.h-line);
 }
 function savePanel(p,o){
  if(o.w<4||o.h<4){render();return}
@@ -660,7 +736,7 @@ function savePanel(p,o){
  remember(p);
  if(!l){l={name:'Panels',panelLayer:true,show:true,opacity:100,ops:[]};p.layers.push(l)}
  l.show=true;if(l.opacity===0)l.opacity=100;
- o.id=textID();l.ops.push(o);selectedPanel={p,id:o.id};panelEdit=null;layerUI();editHint();render();save();
+ o.id=textID();l.ops.push(o);selectedPanel={p,id:o.id};panelEdit=null;newFrameArmed=false;layerUI();editHint();render();save();
 }
 function paint(c,o){
  c.save();clip(c,o.mask);
@@ -745,12 +821,12 @@ async function render(){const id=++lastFrame,p=getPage();if(!p)return;
    if(panelDrag?.p===p&&panelDrag.op){c.globalAlpha=.8;paintPanel(c,panelDrag.op)}
    else{
     const active=currentPanel(p);
-    if(active&&layerVisible(p,active.i)){
+    if(active&&!newFrameArmed&&layerVisible(p,active.i)){
      const o=active.op,u=p.w/Math.max(1,art.clientWidth);
      c.lineWidth=1.4*u;c.setLineDash([5*u,4*u]);c.strokeStyle='#fc6d35';
-     c.strokeRect(o.x-3*u,o.y-3*u,o.w+6*u,o.h+6*u);
+     const pts=frameVertices(o);if(angledFrame(o)){polygon(c,pts);c.stroke()}else c.strokeRect(o.x-3*u,o.y-3*u,o.w+6*u,o.h+6*u);
      c.setLineDash([]);c.fillStyle='#fc6d35';
-     for(const [x,y] of [[o.x,o.y],[o.x+o.w,o.y],[o.x,o.y+o.h],[o.x+o.w,o.y+o.h]])c.fillRect(x-3*u,y-3*u,6*u,6*u);
+     for(const [x,y] of pts)c.fillRect(x-3*u,y-3*u,6*u,6*u);
     }
    }
    c.restore();
@@ -945,7 +1021,7 @@ window.visualViewport?.addEventListener('resize',()=>{
  document.body.style.setProperty('--keyboard-inset',Math.max(0,innerHeight-v.height-v.offsetTop)+'px');
  requestAnimationFrame(mobileCanvasFocus);
 });
-function editHint(){syncWorkState();if(tool==='panel'&&mode==='draw'){$('hint').textContent=currentPanel()?'Selected panel. Edit its border in Panel settings.':'Drag to draw a panel, or click a border to edit it.';return}const hints={pen:'Draw on',erase:'Erase from',fill:'Fill an enclosed area on',select:'Circle the artwork you want to move on',text:'Use the Text panel to add lettering.'};const p=getPage();$('hint').textContent=mode==='scan'?'Straighten, then compare your scan with Original.':(tool==='text'?(currentText(p)?'Drag the highlighted box to move it.':hints.text):(p?hints[tool]+' '+layerName(p)+'.':''))}
+function editHint(){syncWorkState();if(tool==='panel'&&mode==='draw'){$('hint').textContent=newFrameArmed?'Drag to draw the new '+frameNames[$('panelShape').value].toLowerCase()+', even inside another frame.':currentPanel()?'Drag a corner to resize, or drag inside to move.':'Drag to draw a panel, or click a border to edit it.';return}const hints={pen:'Draw on',erase:'Erase from',fill:'Fill an enclosed area on',select:'Circle the artwork you want to move on',text:'Use the Text panel to add lettering.'};const p=getPage();$('hint').textContent=mode==='scan'?'Straighten, then compare your scan with Original.':(tool==='text'?(currentText(p)?'Drag the highlighted box to move it.':hints.text):(p?hints[tool]+' '+layerName(p)+'.':''))}
 $('tools').addEventListener('click',e=>{
  const t=e.target.closest('[data-tool]');if(!t)return;
  mobilePanel='context';
@@ -1026,7 +1102,18 @@ function textAt(p,xy){
  }return null;
 }
 function pushOp(o,i=getPage().layer){const p=getPage();remember(p);layerInfo(p,i).ops.push(o);layerUI();render();save()}
-function flood(x,y,c,m,tol=42,gap=0){const w=c.width,h=c.height;const minX=Math.max(0,Math.ceil(m?.[0]??0)),minY=Math.max(0,Math.ceil(m?.[1]??0)),maxX=Math.min(w-1,Math.floor(m?m[0]+m[2]:w-1)),maxY=Math.min(h-1,Math.floor(m?m[1]+m[3]:h-1));if(x<minX||x>maxX||y<minY||y>maxY)return [];
+function flood(x,y,c,m,tol=42,gap=0){const w=c.width,h=c.height,pts=frameMaskOK(m)?m.points:null,bounds=pts?m.bounds:m;
+ const minX=Math.max(0,Math.ceil(bounds?.[0]??0)),minY=Math.max(0,Math.ceil(bounds?.[1]??0)),maxX=Math.min(w-1,Math.floor(bounds?bounds[0]+bounds[2]:w-1)),maxY=Math.min(h-1,Math.floor(bounds?bounds[1]+bounds[3]:h-1));
+ if(x<minX||x>maxX||y<minY||y>maxY||pts&&(pts.length<3||!frameInside(pts,x+.5,y+.5)))return [];
+ const rows=pts?new Float64Array((maxY-minY+1)*2):null;
+ if(pts)for(let yy=minY;yy<=maxY;yy++){
+  const py=yy+.5,i=(yy-minY)*2,edges=[];
+  for(let j=0;j<pts.length;j++){
+   const [a,b]=pts[j],[u,v]=pts[(j+1)%pts.length];
+   if(py>=Math.min(b,v)&&py<Math.max(b,v))edges.push(a+(u-a)*(py-b)/(v-b));
+  }
+  rows[i]=edges.length?Math.ceil(Math.min(...edges)-.5):Infinity;rows[i+1]=edges.length?Math.floor(Math.max(...edges)-.5):-Infinity;
+ }
  const data=ctx(c).getImageData(0,0,w,h).data, t=(y*w+x)*4, seen=new Uint8Array(w*h), queue=new Int32Array(w*h);let a=0,b=0;
  const blocked=new Uint8Array(gap?w*h:0);
  if(gap){
@@ -1038,7 +1125,7 @@ function flood(x,y,c,m,tol=42,gap=0){const w=c.width,h=c.height;const minX=Math.
    if(yy-last-1<=gap)for(let k=last+1;k<yy;k++)blocked[k*w+xx]=1;last=yy;
   }
  }
- function push(i){if(seen[i]||blocked[i])return;seen[i]=1;const j=i*4;if(Math.max(Math.abs(data[j]-data[t]),Math.abs(data[j+1]-data[t+1]),Math.abs(data[j+2]-data[t+2]),Math.abs(data[j+3]-data[t+3]))>tol)return;seen[i]=2;queue[b++]=i}
+ function push(i){if(seen[i]||blocked[i])return;seen[i]=1;if(rows){const j=(Math.floor(i/w)-minY)*2,xx=i%w;if(xx<rows[j]||xx>rows[j+1])return}const j=i*4;if(Math.max(Math.abs(data[j]-data[t]),Math.abs(data[j+1]-data[t+1]),Math.abs(data[j+2]-data[t+2]),Math.abs(data[j+3]-data[t+3]))>tol)return;seen[i]=2;queue[b++]=i}
  push(y*w+x);while(a<b){const i=queue[a++],xx=i%w,yy=(i-xx)/w;if(xx>minX)push(i-1);if(xx<maxX)push(i+1);if(yy>minY)push(i-w);if(yy<maxY)push(i+w)}
  const runs=[];for(let yy=minY;yy<=maxY;yy++)for(let xx=minX;xx<=maxX;xx++){if(seen[yy*w+xx]!==2)continue;let s=xx;while(xx<maxX&&seen[yy*w+xx+1]===2)xx++;runs.push([s,yy,xx-s+1])}return runs;
 }
@@ -1052,7 +1139,7 @@ art.addEventListener('pointerdown',async e=>{if(mode!=='draw'||e.button!==0||!e.
  }
  if(tool==='panel'){
   art.setPointerCapture(e.pointerId);
-  panelDrag={p,pid:e.pointerId,start:xy,screen:[e.clientX,e.clientY],op:null,edit:hitPanelEdit(p,xy)};
+  panelDrag={p,pid:e.pointerId,start:xy,screen:[e.clientX,e.clientY],op:null,shape:$('panelShape').value,edit:newFrameArmed?null:hitPanelEdit(p,xy)};
   return;
  }
  if(!layerVisible(p,i)){msg('Show the selected layer to edit it.');return}

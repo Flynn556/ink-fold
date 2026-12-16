@@ -332,3 +332,14 @@ button.primaryGhost:hover{background:#323236}
 .pageRow .thumb{position:relative;aspect-ratio:3/4}
 .pageRow .thumb img{position:absolute;inset:0}
 .pageMoves .uiIcon{width:13px;height:13px}
+
+/* Keep the manga shapes in the existing Panel inspector. */
+.panelShapeTools{width:100%;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:end;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.panelShapeTools label{min-width:0;flex:1 1 130px;margin:0}
+.panelShapeField{display:flex;align-items:center;gap:5px;margin-top:4px}
+.panelShapeField svg{flex:none;color:#ff9b87;background:#262123;border-radius:4px;border:1px solid #604643}
+.panelShapeField select{flex:1;min-width:0;width:100%;margin:0;min-height:36px}
+#panelDrawNew{font-size:.82rem;min-height:36px}
+#panelDrawNew[aria-pressed=true]{border-color:#be7462;color:#ffd3c7;background:#543733}
+@media(max-width:680px){.panelShapeField select,#panelDrawNew{min-height:44px}}
+#panelShapeNote{flex:1 1 100%;margin:0}
