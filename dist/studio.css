@@ -50,8 +50,8 @@ body[data-mode=draw][data-tool=text] .board canvas:active{cursor:grabbing}
 .desktopDock #addText{width:auto}.desktopDock #textListLabel{margin:0;min-width:120px}
 .desktopDock #textEditor{width:100%;display:grid;grid-template-columns:minmax(170px,1.6fr) repeat(5,minmax(90px,1fr)) auto auto;gap:8px 10px;align-items:end}
 .desktopDock #textEditor label{margin:0}.desktopDock #textEditor .colorLabel{padding-bottom:5px}.desktopDock .letterActions{margin:0}
-.desktopDock #layersPanel{margin-top:8px;max-height:180px;overflow:auto}
-.desktopDock #layers{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:5px}
+.desktopDock #layersPanel{margin-top:8px;max-height:250px;overflow:auto}
+#layers{display:grid;align-content:start;gap:5px;overflow-y:auto;max-height:min(34dvh,220px);overscroll-behavior:contain;padding:2px 3px 3px 0}.desktopDock #layers{max-width:370px;max-height:156px}
 .desktopDock #layersPanel>label{max-width:260px}
 .swatches{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0}
 .swatches button{width:27px;height:27px;background:var(--swatch);border:1px solid #8f827c;padding:0;border-radius:6px}
@@ -62,12 +62,21 @@ body[data-mode=draw][data-tool=text] .board canvas:active{cursor:grabbing}
 @media(max-width:1170px){.desktopDock #textEditor{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}.desktopDock .letterField{grid-column:span 2}}
 @media(max-width:680px){#mobileInspectorSlot .controls section{margin-bottom:8px}#mobileToolSlot .toolbelt,#mobileToolSlot .scanActions{padding-bottom:8px;margin-bottom:0}}
 #layers .layer{position:relative;display:block;overflow:hidden;border-radius:7px;isolation:isolate;min-width:0;background:#8e3936;margin-top:4px}
-#layers .layerFace{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:stretch;gap:4px;position:relative;z-index:1;background:var(--panel);touch-action:pan-y;transform:translateX(var(--swipe-x,0px));transition:transform .18s ease;user-select:none}
+#layers .layerFace{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:stretch;gap:4px;position:relative;z-index:1;background:var(--panel);touch-action:pan-y;transform:translateX(var(--swipe-x,0px));transition:transform .18s ease;user-select:none}
 #layers .layer[data-reveal=true] .layerFace{transform:translateX(var(--swipe-x,-76px))}
 #layers .layer.swiping .layerFace{transition:none}
 #layers .layerFace button{margin:0;min-width:0;padding:7px 8px}
 #layers .layerFace .layerName{text-align:left;overflow:hidden;text-overflow:ellipsis}
 #layers .layerFace .layerMore{padding-inline:6px}
+#layers .layerFace .layerGrip{display:grid;place-items:center;min-width:38px;touch-action:none;cursor:grab;color:var(--muted);font-size:21px;line-height:1}
+#layers .layerFace .layerGrip:disabled{cursor:default}
+@media(pointer:coarse){#layers .layerFace .layerGrip{min-width:44px;min-height:44px}}
+#layers .layerFace .layerGrip:focus-visible{outline-offset:-3px}
+#layers .layerDragging .layerFace{opacity:.58}
+#layers .layerDragging .layerGrip{cursor:grabbing}
+#layers .layer[data-drop]::after{content:"";position:absolute;z-index:2;left:0;right:0;height:3px;border-radius:4px;pointer-events:none;background:var(--accent)}
+#layers .layer[data-drop=above]::after{top:0}
+#layers .layer[data-drop=below]::after{bottom:0}
 #layers .layerDelete{position:absolute;right:0;top:0;height:100%;width:76px;border:0;border-radius:0;background:#8e3936;font-weight:750;text-align:center;visibility:hidden}
 #layers .layer[data-reveal=true] .layerDelete,#layers .layer.swiping .layerDelete{visibility:visible}
 #layers .layerDelete:hover{background:#a44741}

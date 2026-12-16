@@ -290,14 +290,44 @@ function layerVisible(p,i=p.layer){return layerExists(p,i)&&(i>=0?p.layers[i].sh
 function layerName(p,i=p.layer){return i>=0?p.layers[i]?.name??'Layer':(i===-1?'Drawn Ink':'Background')}
 function paintOrder(p){
  const ids=[...p.layers.keys()].slice(1);
- return [0,...ids.filter(i=>p.layers[i].underInk),-1,...ids.filter(i=>!p.layers[i].underInk)];
+ const initial=[0,...ids.filter(i=>p.layers[i].underInk),-1,...ids.filter(i=>!p.layers[i].underInk)];
+ if(!Array.isArray(p.layerOrder))return initial;
+ const allowed=new Set(initial), order=[];
+ for(const i of p.layerOrder){if(allowed.delete(i))order.push(i)}
+ for(const i of initial){
+  if(!allowed.has(i))continue;
+  const ink=order.indexOf(-1);
+  if(p.layers[i]?.underInk&&ink>=0)order.splice(ink,0,i);
+  else order.push(i);
+ }
+ return order;
+}
+function layerOrderWithMove(p,i,anchor,above){
+ const order=paintOrder(p).filter(id=>id!==i);
+ order.splice(order.indexOf(anchor)+(above?1:0),0,i);
+ return order;
+}
+function moveLayer(p,i,anchor,above,focus=false){
+ if(p!==getPage()||i===anchor||!layerExists(p,i)||!layerExists(p,anchor))return;
+ const visible=stackIds(p),from=visible.indexOf(i),to=visible.indexOf(anchor);
+ if(above?from===to-1:from===to+1)return;
+ remember(p);p.layerOrder=layerOrderWithMove(p,i,anchor,above);revealLayer=null;layerUI();render();save();
+ if(focus)$('layers').querySelector('[data-layer="'+i+'"] .layerGrip')?.focus();
+ msg(layerName(p,i)+' moved '+(above?'above ':'below ')+layerName(p,anchor)+'.');
 }
 function stackIds(p){return paintOrder(p).reverse().filter(i=>layerExists(p,i))}
 function colorUnderInk(){
  const p=getPage();let i=p.layers.findIndex(l=>l.underInk);
  if(i<0){if(p.layers.length>=16){msg('Free a layer slot to add a color layer.');return}
   remember(p);i=p.layers.length;p.layers.push({name:'Color under ink',underInk:true,show:true,opacity:100,ops:[]});
- }else if(!p.layers[i].show||p.layers[i].opacity===0){remember(p);p.layers[i].show=true;p.layers[i].opacity=100}
+ }else{
+  const order=paintOrder(p),layer=p.layers[i];
+  const restore=!layer.show||layer.opacity===0;
+  const reposition=layerExists(p,-1)&&order.indexOf(i)>order.indexOf(-1);
+  if(restore||reposition)remember(p);
+  if(restore){layer.show=true;layer.opacity=100}
+  if(reposition)p.layerOrder=layerOrderWithMove(p,i,-1,false);
+ }
  p.layer=i;layerUI();editHint();render();save();
 }
 $('underInk').onclick=colorUnderInk;
@@ -307,7 +337,10 @@ function deleteLayer(p,i){
  const name=layerName(p,i);remember(p);clearLasso(false);
  if(i===-1)p.scanDeleted=true;
  else if(i===0)p.layers[0].deleted=true;
- else{p.layers.splice(i,1);if(p.layer>i)p.layer--;else if(p.layer===i)p.layer=-3}
+ else{
+  if(Array.isArray(p.layerOrder))p.layerOrder=paintOrder(p).filter(id=>id!==i).map(id=>id>i?id-1:id);
+  p.layers.splice(i,1);if(p.layer>i)p.layer--;else if(p.layer===i)p.layer=-3;
+ }
  if(!stackIds(p).length)p.layers.push({name:'Drawing 01',show:true,ops:[]});
  if(!layerExists(p,p.layer))p.layer=stackIds(p)[0];
  revealLayer=null;refresh();save();msg(name+' deleted. Undo can restore it.');
@@ -315,7 +348,7 @@ function deleteLayer(p,i){
 function layerSwipe(row,face,i,onReveal){
  let swipe=null,swallow=false;
  face.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary||e.button!==0||e.target.closest('.visibility,.layerMore'))return;
+  if(!e.isPrimary||e.button!==0||e.target.closest('.visibility,.layerMore,.layerGrip'))return;
   swallow=false;swipe={id:e.pointerId,x:e.clientX,y:e.clientY,active:false,shift:revealLayer===i?-76:0};
  });
  face.addEventListener('pointermove',e=>{
@@ -334,8 +367,62 @@ function layerSwipe(row,face,i,onReveal){
  face.addEventListener('pointerleave',()=>{if(swipe&&!swipe.active)swipe=null});
  face.addEventListener('click',e=>{if(swallow){swallow=false;e.stopImmediatePropagation();e.preventDefault()}},true);
 }
+function layerReorder(p,row,grip,list,i){
+ let drag=null;
+ const clearMark=()=>{if(drag?.target)delete drag.target.dataset.drop};
+ function position(){
+  clearMark();drag.target=null;
+  const bounds=list.getBoundingClientRect();
+  if(drag.x<bounds.left-32||drag.x>bounds.right+32)return;
+  const y=clamp(drag.y,bounds.top,bounds.bottom);
+  const peers=[...list.children].filter(el=>el!==row).map(el=>({el,r:el.getBoundingClientRect()}));
+  const next=peers.find(({r})=>y<r.top+r.height/2);
+  drag.target=(next??peers.at(-1))?.el;
+  drag.above=!!next;
+  if(drag.target)drag.target.dataset.drop=drag.above?'above':'below';
+ }
+ function scroll(){
+  if(!drag?.active)return;
+  if(!row.isConnected){finish(null,true);return}
+  const b=list.getBoundingClientRect();
+  if(drag.x>=b.left-32&&drag.x<=b.right+32){
+   const step=drag.y<b.top+20?-9:drag.y>b.bottom-20?9:0;
+   if(step){const before=list.scrollTop;list.scrollTop+=step;if(list.scrollTop!==before)position()}
+  }
+  drag.frame=requestAnimationFrame(scroll);
+ }
+ grip.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0||list.children.length<2)return;
+  drag={id:e.pointerId,startY:e.clientY,x:e.clientX,y:e.clientY,active:false};
+  grip.setPointerCapture(e.pointerId);
+ });
+ grip.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId)return;
+  drag.x=e.clientX;drag.y=e.clientY;
+  if(!drag.active){
+   if(Math.abs(drag.y-drag.startY)<5)return;
+   drag.active=true;row.classList.add('layerDragging');drag.frame=requestAnimationFrame(scroll);
+  }
+  position();
+ });
+ function finish(e,cancel=false){
+  if(!drag||(e&&drag.id!==e.pointerId))return;
+  if(drag.active&&e&&!cancel){drag.x=e.clientX;drag.y=e.clientY;position()}
+  const done=drag;clearMark();drag=null;row.classList.remove('layerDragging');cancelAnimationFrame(done.frame);
+  if(!cancel&&done.active&&done.target)moveLayer(p,i,Number(done.target.dataset.layer),done.above);
+ }
+ grip.addEventListener('pointerup',e=>finish(e));
+ grip.addEventListener('pointercancel',e=>finish(e,true));
+ grip.addEventListener('lostpointercapture',e=>finish(e,true));
+ grip.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&drag){e.stopPropagation();finish(null,true);return}
+  if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+  e.preventDefault();const ids=stackIds(p),above=e.key==='ArrowUp',neighbor=ids[ids.indexOf(i)+(above?-1:1)];
+  if(neighbor!==undefined)moveLayer(p,i,neighbor,above,true);
+ });
+}
 function layerUI(){
- const p=getPage(),target=$('layers');target.replaceChildren();
+ const p=getPage(),target=$('layers'),scrollTop=target.scrollTop;target.replaceChildren();
  const ids=stackIds(p);
  const syncReveal=()=>{for(const row of target.children){const open=Number(row.dataset.layer)===revealLayer;row.dataset.reveal=String(open);const del=row.querySelector('.layerDelete');del.tabIndex=open?0:-1;del.setAttribute('aria-hidden',String(!open));row.querySelector('.layerMore').setAttribute('aria-expanded',String(open))}};
  for(const i of ids){
@@ -345,9 +432,14 @@ function layerUI(){
   b.className='layerName'+(p.layer===i?' selected':'');b.setAttribute('aria-pressed',String(p.layer===i));
   const more=button('⋯',()=>{revealLayer=revealLayer===i?null:i;syncReveal()},'Actions for '+label);more.className='layerMore';
   const del=button('Delete',()=>deleteLayer(p,i),'Delete '+label);del.className='layerDelete';del.setAttribute('aria-label','Delete '+label);
-  face.append(toggle,b,more);row.append(del,face);target.append(row);layerSwipe(row,face,i,open=>{revealLayer=open?i:null;syncReveal()});
+  const grip=button('≡',()=>{},'Reorder '+label+' (drag or use ↑ and ↓)');
+  grip.className='layerGrip';grip.disabled=ids.length<2;
+  grip.setAttribute('aria-label','Reorder '+label);grip.setAttribute('aria-describedby','layerOrderTip');
+  grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+  face.append(toggle,b,grip,more);row.append(del,face);target.append(row);
+  layerSwipe(row,face,i,open=>{revealLayer=open?i:null;syncReveal()});layerReorder(p,row,grip,target,i);
  }
- syncReveal();
+ target.scrollTop=scrollTop;syncReveal();
  const l=layerInfo(p);$('layerOpacity').value=l.opacity??100;$('layerOpacityVal').value=(l.opacity??100)+'%';
  $('resetLayer').disabled=!l.ops.length&&!(p.layer===0&&p.scanEdits?.pencil?.ops?.length);
  if(tool==='panel')syncPanelSettings();
@@ -871,7 +963,8 @@ function syncFill(){
 for(const b of fillSwatches)b.onclick=()=>{$('fillColor').value=b.dataset.fillColor;syncFill()};
 $('fillColor').oninput=syncFill;$('fillOpacity').oninput=syncFill;$('fillGap').oninput=$('fillTolerance').oninput=syncFill;syncFill();
 function letterEntries(p,visibleOnly=false){
- const scan=p.image?[-2,-1]:[], ids=[...scan,...p.layers.keys()].filter(i=>layerExists(p,i)),out=[];
+ const scan=p.image?[-2,-1]:[], ordered=paintOrder(p);
+ const ids=(visibleOnly?(p.image?[-2,...ordered]:ordered):[...scan,...p.layers.keys()]).filter(i=>layerExists(p,i)),out=[];
  for(const i of ids){
   if(visibleOnly&&(!layerVisible(p,i)||(layerInfo(p,i).opacity??100)===0))continue;
   const l=layerInfo(p,i);for(let j=0;j<l.ops.length;j++){const op=l.ops[j];if(op.kind==='letter')out.push({p,i,j,op})}
