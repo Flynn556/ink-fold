@@ -565,13 +565,16 @@ function panelRect(a,b){
  return {kind:'panel',x,y,w:Math.round(Math.max(a[0],b[0]))-x,h:Math.round(Math.max(a[1],b[1]))-y,weight:8,color:'#17171b',opacity:100};
 }
 // Manga frames remain panel ops; their drag bounds are stored in the same page pixels as v15.
-const frameNames={rect:'Rectangle',wide:'Wide strip',tall:'Tall frame',diagonalDown:'Diagonal ↘',diagonalUp:'Diagonal ↗',trapezoid:'Trapezoid',inset:'Inset frame'};
-let newFrameArmed=false;
+const frameNames={rect:'Rectangle',wide:'Wide strip',tall:'Tall frame',diagonalDown:'Diagonal ↘',diagonalUp:'Diagonal ↗',trapezoid:'Trapezoid',inset:'Inset frame',custom:'Custom frame'};
+let newFrameArmed=false,frameMode='draw',frameListPick=null;
 const frameShape=o=>Object.hasOwn(frameNames,o.shape)?o.shape:'rect';
 const angledFrame=o=>['diagonalDown','diagonalUp','trapezoid'].includes(frameShape(o));
+const customFrame=o=>frameShape(o)==='custom'&&validFrameCorners(o.corners)&&o.corners.every(pt=>pt.every(v=>v>=0&&v<=1));
+const polygonFrame=o=>angledFrame(o)||customFrame(o);
 const frameSlope=o=>Number.isFinite(o.slope)?clamp(o.slope,0,45):23;
 const frameCorners=o=>[[o.x,o.y],[o.x+o.w,o.y],[o.x+o.w,o.y+o.h],[o.x,o.y+o.h]];
 function frameVertices(o){
+ if(customFrame(o))return o.corners.map(([x,y])=>[o.x+x*o.w,o.y+y*o.h]);
  const pts=frameCorners(o),s=frameSlope(o)/100;
  switch(frameShape(o)){
  case 'diagonalDown':pts[1][1]+=o.h*s;pts[3][1]-=o.h*s;break;
@@ -580,7 +583,12 @@ function frameVertices(o){
  }
  return pts;
 }
-function frameLine(o){return Math.min(o.weight,o.w/(angledFrame(o)?12:2),o.h/(angledFrame(o)?12:2))}
+function frameLine(o){
+ if(!polygonFrame(o))return Math.min(o.weight,o.w/2,o.h/2);
+ const pts=frameVertices(o),[x,y]=pts.reduce(([x,y],[a,b])=>[x+a/4,y+b/4],[0,0]);
+ const room=Math.min(...pts.map(([a,b],i)=>{const [u,v]=pts[(i+1)%4],dx=u-a,dy=v-b;return (dx*(y-b)-dy*(x-a))/Math.hypot(dx,dy)}));
+ return Math.min(o.weight,o.w/12,o.h/12,room*.8);
+}
 function frameInner(o){
  const pts=frameVertices(o),width=frameLine(o);
  // Intersect inward half-planes. Steep trapezoids can lose an edge entirely.
@@ -602,6 +610,45 @@ function segmentDistance(x,y,[a,b],[u,v]){
  return Math.hypot(x-a-t*dx,y-b-t*dy);
 }
 function frameEdgeDistance(pts,x,y){return Math.min(...pts.map((a,i)=>segmentDistance(x,y,a,pts[(i+1)%pts.length])))}
+function validFrameCorners(pts,minEdge=0,minTurn=1e-9){
+ if(!Array.isArray(pts)||pts.length!==4||!pts.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(Number.isFinite)))return false;
+ return pts.every(([x,y],i)=>{
+  const [a,b]=pts[(i+1)%4],[u,v]=pts[(i+2)%4],dx=a-x,dy=b-y;
+  return Math.hypot(dx,dy)>=minEdge&&dx*(v-b)-dy*(u-a)>minTurn;
+ });
+}
+function frameFromCorner(o,idx,target){
+ const old=frameVertices(o),pts=old.map(pt=>[...pt]);
+ pts[idx]=target;
+ if(!validFrameCorners(pts,4,8)){
+  // Stop just short of a crossed or flattened corner instead of jumping back.
+  const origin=old[idx];let lo=0,hi=1;
+  if(!validFrameCorners(old,4,8))return o;
+  for(let i=0;i<20;i++){
+   const t=(lo+hi)/2;pts[idx]=origin.map((n,k)=>n+(target[k]-n)*t);
+   if(validFrameCorners(pts,4,8))lo=t;else hi=t;
+  }
+  pts[idx]=origin.map((n,k)=>n+(target[k]-n)*lo);
+ }
+ if(Math.hypot(pts[idx][0]-old[idx][0],pts[idx][1]-old[idx][1])<.25)return o;
+ const xs=pts.map(v=>v[0]),ys=pts.map(v=>v[1]),x=Math.floor(Math.min(...xs)),y=Math.floor(Math.min(...ys));
+ const w=Math.ceil(Math.max(...xs))-x,h=Math.ceil(Math.max(...ys))-y;
+ if(w<4||h<4)return o;
+ return {...o,shape:'custom',x,y,w,h,corners:pts.map(([u,v])=>[(u-x)/w,(v-y)/h])};
+}
+function rescaleFrame(o,idx,delta,p){
+ const pts=frameVertices(o),[ax,ay]=pts[(idx+2)%4],[x,y]=pts[idx],dx=x-ax,dy=y-ay;
+ const requested=1+(delta[0]*dx+delta[1]*dy)/(dx*dx+dy*dy);
+ // A fixed opposite handle is the anchor; limit scale before reaching any page edge.
+ const caps=[[o.x-ax,ax,p.w],[o.x+o.w-ax,ax,p.w],[o.y-ay,ay,p.h],[o.y+o.h-ay,ay,p.h]]
+  .map(([d,a,max])=>d>0?(max-a)/d:d<0?-a/d:Infinity);
+ const max=Math.max(0,Math.min(...caps)),min=Math.min(max,Math.max(4/o.w,4/o.h)),k=clamp(requested,min,max);
+ if(!Number.isFinite(k)||Math.abs(k-1)<1e-8)return o;
+ const left=Math.round(ax+(o.x-ax)*k),top=Math.round(ay+(o.y-ay)*k);
+ return {...o,x:left,y:top,w:Math.round(ax+(o.x+o.w-ax)*k)-left,h:Math.round(ay+(o.y+o.h-ay)*k)-top};
+}
+function frameChanged(a,b){return a!==b&&['x','y','w','h','shape','corners'].some(k=>a[k]!==b[k])}
+
 function frameMaskOK(m){
  return m?.kind==='framePolygon'&&Array.isArray(m.points)&&m.points.length<=8&&m.points.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000))&&
   Array.isArray(m.bounds)&&m.bounds.length===4&&m.bounds.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000);
@@ -623,7 +670,11 @@ function drawFrameRect(a,b,shape){
  return o;
 }
 function syncFrameChoice(){
- const v=$('panelShape').value,svg=$('panelShapeIcon');
+ const v=$('panelShape').value,svg=$('panelShapeIcon'),move=frameMode==='move';
+ document.body.dataset.panelMode=frameMode;
+ $('panelModeDraw').setAttribute('aria-pressed',String(!move));$('panelModeMove').setAttribute('aria-pressed',String(move));
+ $('panelShapeTools').hidden=move;
+ $('panelModeHelp').textContent=move?'Drag inside a frame to move it. Drag a selected corner to scale the whole frame.':'Drag the page to draw. Select a frame and drag one corner to reshape it.';
  const w=v==='tall'?13:31,h=v==='wide'?11:23;
  svg.querySelector('polygon').setAttribute('points',frameVertices({shape:v,x:(37-w)/2,y:(29-h)/2,w,h}).map(a=>a.join(',')).join(' '));
  $('panelDrawNew').setAttribute('aria-pressed',String(newFrameArmed));
@@ -631,6 +682,12 @@ function syncFrameChoice(){
  $('panelShapeNote').textContent=newFrameArmed?'Drag on the page to place it, even inside another frame.':'';
  $('panelShapeNote').hidden=!newFrameArmed;
 }
+function setFrameMode(next){
+ if(next===frameMode)return;
+ frameMode=next;newFrameArmed=false;panelDrag=null;panelEdit=null;syncPanelSettings();editHint();render();
+}
+$('panelModeDraw').onclick=()=>setFrameMode('draw');
+$('panelModeMove').onclick=()=>setFrameMode('move');
 $('panelShape').onchange=()=>{newFrameArmed=true;syncFrameChoice();editHint();render()};
 $('panelDrawNew').onclick=()=>{newFrameArmed=!newFrameArmed;syncFrameChoice();editHint();render()};
 
@@ -651,23 +708,23 @@ function syncPanelSettings(){
  $('panelListLabel').hidden=!list.length;$('panelEditor').hidden=!selected;$('panelHelp').hidden=!!selected;
  if(selected){
   const o=selected.op;
-  $('panelSlopeField').hidden=!angledFrame(o);$('panelSlope').value=frameSlope(o);$('panelSlopeVal').value=frameSlope(o)+'%';
+  $('panelSlopeField').hidden=frameMode!=='draw'||!angledFrame(o);$('panelSlope').value=frameSlope(o);$('panelSlopeVal').value=frameSlope(o)+'%';
   $('panelWeight').value=o.weight;$('panelWeightVal').value=o.weight+' px';
   $('clipPanel').setAttribute('aria-pressed',String(panelClip?.p===p&&panelClip.id===o.id));
   $('panelOpacity').value=o.opacity??100;$('panelOpacityVal').value=(o.opacity??100)+'%';$('panelColor').value=o.color;
  }
 }
-function pickPanel(p,op){
+function pickPanel(p,op,fromList=false){
  if(op&&!op.id)op.id=textID();
- selectedPanel=op?{p,id:op.id}:null;panelEdit=null;if(op)newFrameArmed=false;
+ selectedPanel=op?{p,id:op.id}:null;frameListPick=op&&fromList?selectedPanel:null;panelEdit=null;if(op)newFrameArmed=false;
  syncPanelSettings();editHint();render();
 }
 function drawMask(p){
  if(panelClip?.p!==p)return mask;
  const q=listPanels(p).find(e=>e.op.id===panelClip.id)?.op;
  if(!q)return mask;
- const a=frameLine(q),r=angledFrame(q)?[q.x,q.y,q.w,q.h]:[q.x+a,q.y+a,Math.max(0,q.w-a*2),Math.max(0,q.h-a*2)];
- const wrap=bounds=>angledFrame(q)?{kind:'framePolygon',points:frameInner(q),bounds}:bounds;
+ const a=frameLine(q),r=polygonFrame(q)?[q.x,q.y,q.w,q.h]:[q.x+a,q.y+a,Math.max(0,q.w-a*2),Math.max(0,q.h-a*2)];
+ const wrap=bounds=>polygonFrame(q)?{kind:'framePolygon',points:frameInner(q),bounds}:bounds;
  if(!mask)return wrap(r);
  const l=Math.max(r[0],mask[0]),t=Math.max(r[1],mask[1]);
  return wrap([l,t,Math.max(0,Math.min(r[0]+r[2],mask[0]+mask[2])-l),Math.max(0,Math.min(r[1]+r[3],mask[1]+mask[3])-t)]);
@@ -677,13 +734,21 @@ $('clipPanel').onclick=()=>{
  panelClip=panelClip?.p===p&&panelClip.id===chosen.op.id?null:{p,id:chosen.op.id};
  syncPanelSettings();syncWorkState();msg(panelClip?'New drawing and fills are clipped to this panel.':'Panel clipping off.');
 };
-function hitPanelEdit(p,[x,y]){
+function hitFrameCorner(p,[x,y]){
  const ent=currentPanel(p);if(!ent||!layerVisible(p,ent.i))return null;
- const o=ent.op,t=10*p.w/Math.max(1,art.clientWidth);
- const corners=frameCorners(o),pts=frameVertices(o);
- for(let i=0;i<4;i++)if(Math.hypot(pts[i][0]-x,pts[i][1]-y)<=t)return {op:o,corner:i,origin:corners[i],opposite:corners[(i+2)%4]};
- if(frameInside(pts,x,y)&&frameEdgeDistance(pts,x,y)>Math.min(t,o.w/4,o.h/4))return {op:o,corner:-1};
- return null;
+ const pts=frameVertices(ent.op),t=(narrow.matches?16:11)*p.w/Math.max(1,art.clientWidth);
+ const d=pts.map(([u,v])=>Math.hypot(u-x,v-y)),near=Math.min(...d);
+ return near<=t?{...ent,corner:d.indexOf(near)}:null;
+}
+function framesTopFirst(p){
+ const order=new Map(paintOrder(p).map((i,k)=>[i,k]));
+ return listPanels(p).reverse().filter(e=>layerVisible(p,e.i)).sort((a,b)=>order.get(b.i)-order.get(a.i));
+}
+function frameForMove(p,[x,y]){
+ const hit=({op})=>{const pts=frameVertices(op);return frameInside(pts,x,y)||frameEdgeDistance(pts,x,y)<=5*p.w/Math.max(1,art.clientWidth)};
+ const ent=currentPanel(p);
+ if(ent&&frameListPick?.p===p&&frameListPick.id===ent.op.id&&layerVisible(p,ent.i)&&hit(ent))return ent;
+ return framesTopFirst(p).find(hit);
 }
 function snapPanelPoint(p,[x,y],skip=null){
  if(!$('snapPanel').checked)return [x,y];
@@ -693,24 +758,25 @@ function snapPanelPoint(p,[x,y],skip=null){
 }
 function panelGesture(d,point){
  const p=d.p,m=d.edit;
- if(!m)return drawFrameRect(snapPanelPoint(p,d.start),snapPanelPoint(p,point),d.shape);
- if(m.corner<0){
-  const o=m.op,raw=[o.x+point[0]-d.start[0],o.y+point[1]-d.start[1]],[x,y]=snapPanelPoint(p,raw,o.id);
-  return {...o,x:Math.round(clamp(x,0,p.w-o.w)),y:Math.round(clamp(y,0,p.h-o.h))};
+ if(!m)return d.mode==='move'?null:drawFrameRect(snapPanelPoint(p,d.start),snapPanelPoint(p,point),d.shape);
+ const o=m.op,delta=[point[0]-d.start[0],point[1]-d.start[1]];
+ if(d.mode==='move'){
+  if(m.corner>=0)return rescaleFrame(o,m.corner,delta,p);
+  const [x,y]=snapPanelPoint(p,[o.x+delta[0],o.y+delta[1]],o.id);
+  return {...o,x:Math.round(clamp(x,0,Math.max(0,p.w-o.w))),y:Math.round(clamp(y,0,Math.max(0,p.h-o.h)))};
  }
- const raw=[clamp(m.origin[0]+point[0]-d.start[0],0,p.w),clamp(m.origin[1]+point[1]-d.start[1],0,p.h)];
- const r=panelRect(m.opposite,snapPanelPoint(p,raw,m.op.id));
- return {...m.op,x:r.x,y:r.y,w:r.w,h:r.h};
+ const [x,y]=frameVertices(o)[m.corner];
+ const target=snapPanelPoint(p,[x+delta[0],y+delta[1]],o.id);
+ return frameFromCorner(o,m.corner,[clamp(target[0],0,p.w),clamp(target[1],0,p.h)]);
 }
 function panelAtBorder(p,[x,y]){
  const r=art.getBoundingClientRect(),tx=9*p.w/Math.max(1,r.width),ty=9*p.h/Math.max(1,r.height);
- return listPanels(p).reverse().find(({op:o,i})=>{
-  if(!layerVisible(p,i))return false;
+ return framesTopFirst(p).find(({op:o})=>{
   const pts=frameVertices(o),w=frameLine(o),t=Math.max(tx,ty);
   return frameEdgeDistance(pts,x,y)<=t+(frameInside(pts,x,y)?w:0);
  })?.op;
 }
-$('panelItems').onchange=e=>{const p=getPage(),v=e.target.value;pickPanel(p,v===''?null:listPanels(p)[Number(v)]?.op)};
+$('panelItems').onchange=e=>{const p=getPage(),v=e.target.value;pickPanel(p,v===''?null:listPanels(p)[Number(v)]?.op,true)};
 for(const [id,field,unit] of [['panelWeight','weight',' px'],['panelOpacity','opacity','%'],['panelColor','color',''],['panelSlope','slope','%']]){
  const end=()=>{panelEdit=null};
  $(id).oninput=e=>{
@@ -726,7 +792,7 @@ function paintPanel(c,o){
  if(o.w<2||o.h<2)return;
  const line=frameLine(o),inset=line/2;
  c.globalAlpha*=(o.opacity??100)/100;c.strokeStyle=o.color;c.lineWidth=line;c.lineJoin='miter';
- if(angledFrame(o)){const pts=frameVertices(o);polygon(c,pts);c.clip();c.lineWidth=2*line;c.stroke()}
+ if(polygonFrame(o)){const pts=frameVertices(o);polygon(c,pts);c.clip();c.lineWidth=2*line;c.stroke()}
  else c.strokeRect(o.x+inset,o.y+inset,o.w-line,o.h-line);
 }
 function savePanel(p,o){
@@ -771,12 +837,12 @@ function warmCutouts(p){
   let job=cutoutLoads.get(o);if(!job){job=imgFrom(o.url).then(i=>cutoutBitmaps.set(o,i)).catch(()=>{});cutoutLoads.set(o,job)}jobs.push(job);
  }return Promise.all(jobs);
 }
-function renderLayer(p,b,i,preview=null,drag=null,reuse=null){
+function renderLayer(p,b,i,preview=null,drag=null,reuse=null,framePreview=null){
  const f=reuse??blank(p.w,p.h),c=ctx(f),l=layerInfo(p,i);
  if(reuse)c.clearRect(0,0,p.w,p.h);
  if(i===0){c.fillStyle='#fff';c.fillRect(0,0,p.w,p.h);if(b&&p.pencil)drawLayer(c,editedScan(p,b,-2),layerInfo(p,-2).opacity)}
  if(i===-1&&b)c.drawImage(b.ink,0,0);
- for(const o of l.ops){if(i===0&&o.kind==='letter')continue;if(drag?.s.cutId&&o.id===drag.s.cutId)continue;paint(c,o)}
+ for(const o of l.ops){if(i===0&&o.kind==='letter')continue;if(drag?.s.cutId&&o.id===drag.s.cutId)continue;paint(c,o===framePreview?.from?framePreview.to:o)}
  if(preview)paint(c,preview);
  if(drag&&!drag.s.cutId)paint(c,{kind:'lassoCut',points:drag.s.points});
  return f;
@@ -788,7 +854,7 @@ function legacyLettering(p,preview,drag){
  if(drag&&!drag.s.cutId)paint(c,{kind:'lassoCut',points:drag.s.points});
  return f;
 }
-async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=null){
+async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=null,framePreview=null){
  const f=blank(p.w,p.h),c=ctx(f),b=await base(p);
  if(orig&&b){c.fillStyle='#fff';c.fillRect(0,0,p.w,p.h);c.drawImage(b.original,0,0);return f}
  await warmCutouts(p);if(letterEntries(p).length)await fontReady;
@@ -798,7 +864,7 @@ async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=n
  for(const i of paintOrder(p)){
   if(layerVisible(p,i)){
    const l=layerInfo(p,i);
-   if(i<1||l.ops.length||stroke(i)){scratch??=blank(p.w,p.h);drawLayer(c,renderLayer(p,b,i,stroke(i),onLayer(i),scratch),l.opacity)}
+   if(i<1||l.ops.length||stroke(i)){scratch??=blank(p.w,p.h);drawLayer(c,renderLayer(p,b,i,stroke(i),onLayer(i),scratch,framePreview?.layer===i?framePreview:null),l.opacity)}
   }
   if(i===-1&&layerVisible(p,0)){const legacy=legacyLettering(p,stroke(0),onLayer(0));if(legacy)drawLayer(c,legacy,p.layers[0].opacity)}
  }
@@ -807,7 +873,9 @@ async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=n
 }
 async function render(){const id=++lastFrame,p=getPage();if(!p)return;
  try{
-  const f=await compose(p,viewOriginal,gesture?.op,gesture?.layer,lassoDrag);if(id!==lastFrame)return;
+  const drag=panelDrag?.p===p&&panelDrag.op?panelDrag:null;
+  const swap=drag?.edit?{from:drag.edit.op,to:drag.op,layer:drag.edit.i}:null;
+  const f=await compose(p,viewOriginal,gesture?.op,gesture?.layer,lassoDrag,swap);if(id!==lastFrame)return;
   if(art.width!==p.w||art.height!==p.h){art.width=p.w;art.height=p.h;syncEraserCursor()}
   syncCanvasView();
   const c=ctx(art);c.clearRect(0,0,p.w,p.h);c.drawImage(f,0,0);
@@ -818,15 +886,19 @@ async function render(){const id=++lastFrame,p=getPage();if(!p)return;
   }
   if(!viewOriginal&&mode==='draw'&&tool==='panel'){
    c.save();
-   if(panelDrag?.p===p&&panelDrag.op){c.globalAlpha=.8;paintPanel(c,panelDrag.op)}
+   if(drag&&!drag.edit){c.globalAlpha=.8;paintPanel(c,drag.op)}
    else{
     const active=currentPanel(p);
     if(active&&!newFrameArmed&&layerVisible(p,active.i)){
-     const o=active.op,u=p.w/Math.max(1,art.clientWidth);
-     c.lineWidth=1.4*u;c.setLineDash([5*u,4*u]);c.strokeStyle='#fc6d35';
-     const pts=frameVertices(o);if(angledFrame(o)){polygon(c,pts);c.stroke()}else c.strokeRect(o.x-3*u,o.y-3*u,o.w+6*u,o.h+6*u);
-     c.setLineDash([]);c.fillStyle='#fc6d35';
-     for(const [x,y] of pts)c.fillRect(x-3*u,y-3*u,6*u,6*u);
+     const o=drag?.op??active.op,u=p.w/Math.max(1,art.clientWidth),pts=frameVertices(o);
+     const color=frameMode==='move'?'#1681bc':'#fc6d35';
+     c.lineWidth=1.4*u;c.setLineDash([5*u,4*u]);c.strokeStyle=color;
+     if(polygonFrame(o)){polygon(c,pts);c.stroke()}else c.strokeRect(o.x-3*u,o.y-3*u,o.w+6*u,o.h+6*u);
+     c.setLineDash([]);c.fillStyle=color;
+     for(const [x,y] of pts){
+      c.beginPath();if(frameMode==='move')c.rect(x-3.6*u,y-3.6*u,7.2*u,7.2*u);else c.arc(x,y,4*u,0,2*Math.PI);
+      c.fill();c.strokeStyle='white';c.lineWidth=u;c.stroke();
+     }
     }
    }
    c.restore();
@@ -1021,7 +1093,7 @@ window.visualViewport?.addEventListener('resize',()=>{
  document.body.style.setProperty('--keyboard-inset',Math.max(0,innerHeight-v.height-v.offsetTop)+'px');
  requestAnimationFrame(mobileCanvasFocus);
 });
-function editHint(){syncWorkState();if(tool==='panel'&&mode==='draw'){$('hint').textContent=newFrameArmed?'Drag to draw the new '+frameNames[$('panelShape').value].toLowerCase()+', even inside another frame.':currentPanel()?'Drag a corner to resize, or drag inside to move.':'Drag to draw a panel, or click a border to edit it.';return}const hints={pen:'Draw on',erase:'Erase from',fill:'Fill an enclosed area on',select:'Circle the artwork you want to move on',text:'Use the Text panel to add lettering.'};const p=getPage();$('hint').textContent=mode==='scan'?'Straighten, then compare your scan with Original.':(tool==='text'?(currentText(p)?'Drag the highlighted box to move it.':hints.text):(p?hints[tool]+' '+layerName(p)+'.':''))}
+function editHint(){syncWorkState();if(tool==='panel'&&mode==='draw'){$('hint').textContent=newFrameArmed?'Drag to draw the new '+frameNames[$('panelShape').value].toLowerCase()+', even inside another frame.':frameMode==='move'?'Drag a frame to move it, or drag its corner to scale it.':currentPanel()?'Drag a corner to reshape it. Use Move to reposition or scale.':'Drag to draw a panel, or click a border to edit it.';return}const hints={pen:'Draw on',erase:'Erase from',fill:'Fill an enclosed area on',select:'Circle the artwork you want to move on',text:'Use the Text panel to add lettering.'};const p=getPage();$('hint').textContent=mode==='scan'?'Straighten, then compare your scan with Original.':(tool==='text'?(currentText(p)?'Drag the highlighted box to move it.':hints.text):(p?hints[tool]+' '+layerName(p)+'.':''))}
 $('tools').addEventListener('click',e=>{
  const t=e.target.closest('[data-tool]');if(!t)return;
  mobilePanel='context';
@@ -1139,7 +1211,12 @@ art.addEventListener('pointerdown',async e=>{if(mode!=='draw'||e.button!==0||!e.
  }
  if(tool==='panel'){
   art.setPointerCapture(e.pointerId);
-  panelDrag={p,pid:e.pointerId,start:xy,screen:[e.clientX,e.clientY],op:null,shape:$('panelShape').value,edit:newFrameArmed?null:hitPanelEdit(p,xy)};
+  let edit=newFrameArmed?null:hitFrameCorner(p,xy);
+  if(frameMode==='move'&&!edit){
+   const hit=frameForMove(p,xy);
+   if(hit){if(currentPanel(p)?.op!==hit.op)pickPanel(p,hit.op);edit={...hit,corner:-1}}
+  }
+  panelDrag={p,pid:e.pointerId,start:xy,screen:[e.clientX,e.clientY],op:null,mode:frameMode,shape:$('panelShape').value,edit};
   return;
  }
  if(!layerVisible(p,i)){msg('Show the selected layer to edit it.');return}
@@ -1175,12 +1252,16 @@ art.addEventListener('pointerup',e=>{
  if(panelDrag?.pid===e.pointerId){
   const d=panelDrag;panelDrag=null;
   if(d.p===getPage()){
-   if(Math.hypot(e.clientX-d.screen[0],e.clientY-d.screen[1])<5)pickPanel(d.p,panelAtBorder(d.p,d.start));
-   else{
+   if(Math.hypot(e.clientX-d.screen[0],e.clientY-d.screen[1])<5){
+    if(d.mode==='draw'&&!d.edit)pickPanel(d.p,panelAtBorder(d.p,d.start));else render();
+   }else{
     const o=panelGesture(d,pos(art,e));
     if(d.edit){
-     if(o.w>=4&&o.h>=4){remember(d.p);Object.assign(d.edit.op,o);save()}render();
-    }else savePanel(d.p,o);
+     if(o&&o.w>=4&&o.h>=4&&frameChanged(d.edit.op,o)){
+      remember(d.p);Object.assign(d.edit.op,o);syncPanelSettings();editHint();save();
+     }
+     render();
+    }else if(o)savePanel(d.p,o);
    }
   }
   return;
@@ -1371,6 +1452,7 @@ $('light').onchange=e=>{remember();getPage().light=e.target.checked;render();sav
 $('source').onclick=()=>{scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');viewOriginal=!viewOriginal;$('source').setAttribute('aria-pressed',viewOriginal);render()};
 $('undo').onclick=undo;$('redo').onclick=redo;
 window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&mode==='draw'&&tool==='panel'&&(panelDrag||newFrameArmed)&&!document.querySelector('dialog[open]')){panelDrag=null;newFrameArmed=false;syncPanelSettings();editHint();render();return}
  if(e.key==='Escape'&&mode==='draw'&&tool==='select'&&!document.querySelector('dialog[open]')){clearLasso();return}
  if(!(e.ctrlKey||e.metaKey)||e.altKey||mode==='chapter'||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||document.querySelector('dialog[open]'))return;
  const key=e.key.toLowerCase();if(key==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(key==='y'&&!e.shiftKey){e.preventDefault();redo()}

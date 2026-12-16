@@ -343,3 +343,13 @@ button.primaryGhost:hover{background:#323236}
 #panelDrawNew[aria-pressed=true]{border-color:#be7462;color:#ffd3c7;background:#543733}
 @media(max-width:680px){.panelShapeField select,#panelDrawNew{min-height:44px}}
 #panelShapeNote{flex:1 1 100%;margin:0}
+
+/* Round handles reshape a corner; square handles transform the whole frame. */
+.panelModeBar{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#19181b;border:1px solid var(--line);border-radius:7px}
+.panelModeBar button{min-height:36px;padding:5px 10px}
+.panelModeBar button[aria-pressed=true]{background:#563631;color:#ffdcce;border-color:#b46f61}
+.panelModeBar #panelModeMove[aria-pressed=true]{background:#203e51;color:#c8ecff;border-color:#5384a6}
+#panelModeHelp{margin:5px 0 9px}
+body[data-mode=draw][data-tool=panel][data-panel-mode=move] .board canvas{cursor:grab}
+body[data-mode=draw][data-tool=panel][data-panel-mode=move] .board canvas:active{cursor:grabbing}
+@media(max-width:680px){.panelModeBar button{min-height:44px}}
