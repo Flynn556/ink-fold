@@ -70,7 +70,7 @@ function setInspector(open,jump=false){
 }
 function chooseTool(next){
  if(hand||spaceHand){hand=false;spaceHand=false;handState()}
- if(tool!==next){clearLasso(false);hideEraserCursor();panelDrag=null;newFrameArmed=false}tool=next;document.body.dataset.tool=tool;
+ if(tool!==next){clearLasso(false);hideStrokeCursor();panelDrag=null;newFrameArmed=false}tool=next;document.body.dataset.tool=tool;
  for(const b of $('tools').children)b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
  updateToolPanels();editHint();render();
 }
@@ -79,7 +79,7 @@ function setMode(next){
  if(onboarding){showWelcome();return}
  document.body.dataset.home='false';$('export').hidden=false;
  if(mode!==next){inspectorOpen=false;deskFocus=false}
- if(mode!==next){scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');clearLasso(false);hideEraserCursor();panelDrag=null}mode=next;document.body.dataset.mode=next;
+ if(mode!==next){scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');clearLasso(false);hideStrokeCursor();panelDrag=null}mode=next;document.body.dataset.mode=next;
  for(const b of document.querySelectorAll('.modebar button'))b.setAttribute('aria-pressed',String(b.dataset.mode===next));
  const chapter=next==='chapter',scan=next==='scan';$('chapter').hidden=!chapter;$('stage').hidden=chapter;
  $('toolbelt').hidden=scan;$('scanActions').hidden=!scan;$('source').hidden=!scan;$('fit').hidden=!scan;
@@ -311,7 +311,7 @@ function upgradeProject(p){
  return p;
 }
 function add(p){if(project.pages.length>=100){msg('This prototype supports up to 100 pages.');return}project.pages.push(p);selectPage(project.pages.length-1);save()}
-function selectPage(i){resetCanvasView();hideEraserCursor();scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');panelEdit=null;panelDrag=null;newFrameArmed=false;project.index=i;viewOriginal=false;mask=null;textDrag=null;clearLasso(false);revealLayer=null;if(activeText?.p!==getPage())activeText=null;refresh()}
+function selectPage(i){resetCanvasView();hideStrokeCursor();scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');panelEdit=null;panelDrag=null;newFrameArmed=false;project.index=i;viewOriginal=false;mask=null;textDrag=null;clearLasso(false);revealLayer=null;if(activeText?.p!==getPage())activeText=null;refresh()}
 function button(label,fn,title=label){const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.addEventListener('click',fn);return b}
 function box(cls){const d=document.createElement('div');d.className=cls;return d}
 function pageUI(){const target=$('pages');$('count').textContent=project.pages.length===1?'· 1 PAGE':'· '+project.pages.length+' PAGES';if(mode!=='chapter')return;
@@ -973,7 +973,7 @@ async function render(){const id=++lastFrame,p=getPage();if(!p)return;
   const swap=drag?.edit?{from:drag.edit.op,to:drag.op,layer:drag.edit.i}:
    drag&&drag.op.w>=4&&drag.op.h>=4?{to:drag.op,append:true,layer:drag.layer}:null;
   const f=await compose(p,viewOriginal,gesture?.op,gesture?.layer,lassoDrag,swap);if(id!==lastFrame)return;
-  if(art.width!==p.w||art.height!==p.h){art.width=p.w;art.height=p.h;syncEraserCursor()}
+  if(art.width!==p.w||art.height!==p.h){art.width=p.w;art.height=p.h;syncStrokeCursor()}
   syncCanvasView();
   const c=ctx(art);c.clearRect(0,0,p.w,p.h);c.drawImage(f,0,0);
   if(scanCompare&&mode==='scan'&&p.image&&!viewOriginal){
@@ -1073,7 +1073,7 @@ function syncCanvasView(){
  const scale=clamp(viewFit*zoomFactor,.02,Math.max(1,Math.min(8,12000/Math.max(w,h))));
  art.style.width=(w*scale)+'px';art.style.height=(h*scale)+'px';
  $('zoomRead').value=Math.round(scale*100)+'%';
- syncEraserCursor();
+ syncStrokeCursor();
 }
 function sizePhoneDesk(){
  if(!narrow.matches||$('stage').hidden||onboarding)return;
@@ -1099,7 +1099,7 @@ function changeZoom(factor,x,y){
 }
 function handState(){
  viewport.classList.toggle('hand',hand||spaceHand);$('panView').setAttribute('aria-pressed',String(hand));
- if(hand||spaceHand)hideEraserCursor();
+ if(hand||spaceHand)hideStrokeCursor();
  syncWorkState();
 }
 $('fitView').onclick=()=>{resetCanvasView();syncCanvasView()};
@@ -1120,7 +1120,7 @@ window.addEventListener('blur',()=>{spaceHand=false;pan=null;pinch=null;panPoint
 const pointerDist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 viewport.addEventListener('pointerdown',e=>{
  if(!(hand||spaceHand||e.button===1)||e.button>1)return;
- e.preventDefault();e.stopPropagation();hideEraserCursor();
+ e.preventDefault();e.stopPropagation();hideStrokeCursor();
  panPointers.set(e.pointerId,[e.clientX,e.clientY]);viewport.setPointerCapture(e.pointerId);
  if(panPointers.size===2){const [a,b]=[...panPointers.values()];pinch={d:pointerDist(a,b),f:zoomFactor}}
  if(panPointers.size===1)pan={pid:e.pointerId,x:e.clientX,y:e.clientY,l:viewport.scrollLeft,t:viewport.scrollTop};
@@ -1139,48 +1139,50 @@ function endPan(e){
 }
 for(const type of ['pointerup','pointercancel','lostpointercapture'])viewport.addEventListener(type,endPan,true);
 new ResizeObserver(syncCanvasView).observe(viewport);
-const eraserCursor=$('eraserCursor'), eraserRings=[...eraserCursor.children];
-let eraserPointer=null, eraserTouch=null;
-function hideEraserCursor(){
- eraserPointer=null;eraserTouch=null;
- eraserCursor.setAttribute('hidden','');art.classList.remove('eraser-cursor-active');
+const strokeCursor=$('strokeCursor'), strokeRings=[...strokeCursor.children];
+let strokePointer=null, eraserTouch=null;
+function hideStrokeCursor(){
+ strokePointer=null;eraserTouch=null;
+ strokeCursor.setAttribute('hidden','');art.classList.remove('stroke-cursor-active');
 }
-function syncEraserCursor(){
- if(!eraserPointer)return;
- if(mode!=='draw'||tool!=='erase'||viewOriginal){hideEraserCursor();return}
- const r=art.getBoundingClientRect(),point=eraserPointer;
- const stroke=gesture?.pid===point.pointerId&&gesture.op.kind==='erase'?gesture.op:null;
+function syncStrokeCursor(){
+ if(!strokePointer)return;
+ if(mode!=='draw'||!['pen','erase'].includes(tool)||hand||spaceHand||viewOriginal){hideStrokeCursor();return}
+ const r=art.getBoundingClientRect(),point=strokePointer;
+ const stroke=gesture?.pid===point.pointerId&&gesture.op.kind===tool?gesture.op:null;
  const inside=point.clientX>=r.left&&point.clientX<r.right&&point.clientY>=r.top&&point.clientY<r.bottom;
- if(!r.width||!r.height||(!inside&&!stroke)){hideEraserCursor();return}
+ if(!r.width||!r.height||(!inside&&!stroke)){hideStrokeCursor();return}
  const board=art.parentElement, box=board.getBoundingClientRect();
  const sx=r.width/art.width,sy=r.height/art.height;
- const [x,y]=pos(art,point,r),diameter=stroke?.size??Number($('eraserSize').value);
- Object.assign(eraserCursor.style,{left:(r.left-box.left-board.clientLeft)+'px',top:(r.top-box.top-board.clientTop)+'px',width:r.width+'px',height:r.height+'px'});
- for(const ring of eraserRings){
+ const [x,y]=pos(art,point,r),diameter=stroke?.size??(tool==='pen'?penDiameter():Number($('eraserSize').value));
+ strokeCursor.dataset.kind=tool;
+ Object.assign(strokeCursor.style,{left:(r.left-box.left-board.clientLeft)+'px',top:(r.top-box.top-board.clientTop)+'px',width:r.width+'px',height:r.height+'px'});
+ for(const ring of strokeRings){
   ring.setAttribute('cx',x*sx);ring.setAttribute('cy',y*sy);
   ring.setAttribute('rx',diameter*sx/2);ring.setAttribute('ry',diameter*sy/2);
  }
- eraserCursor.removeAttribute('hidden');art.classList.add('eraser-cursor-active');
+ strokeCursor.removeAttribute('hidden');art.classList.add('stroke-cursor-active');
 }
-function trackEraser(e){
- if(mode!=='draw'||tool!=='erase'||hand||spaceHand||!e.isPrimary)return;
- if(e.pointerType==='touch'&&eraserTouch!==e.pointerId)return;
- eraserPointer={clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId};syncEraserCursor();
+function trackStrokeCursor(e){
+ if(mode!=='draw'||!['pen','erase'].includes(tool)||hand||spaceHand||!e.isPrimary)return;
+ if(e.pointerType==='touch'&&(tool!=='erase'||eraserTouch!==e.pointerId))return;
+ strokePointer={clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId};syncStrokeCursor();
 }
-art.addEventListener('pointerenter',trackEraser);
-art.addEventListener('pointermove',trackEraser);
+art.addEventListener('pointerenter',trackStrokeCursor);
+art.addEventListener('pointermove',trackStrokeCursor);
 art.addEventListener('pointerdown',e=>{
- if(mode!=='draw'||tool!=='erase'||!e.isPrimary||e.button!==0)return;
- if(e.pointerType==='touch')eraserTouch=e.pointerId;
- trackEraser(e);
+ if(mode!=='draw'||!['pen','erase'].includes(tool)||!e.isPrimary||e.button!==0)return;
+ if(e.pointerType==='touch'&&tool==='erase')eraserTouch=e.pointerId;
+ trackStrokeCursor(e);
 });
-art.addEventListener('pointerup',e=>{if(e.pointerType==='touch')hideEraserCursor();else queueMicrotask(()=>trackEraser(e))});
-art.addEventListener('pointerleave',hideEraserCursor);
-art.addEventListener('pointercancel',hideEraserCursor);
-window.addEventListener('blur',hideEraserCursor);
-window.addEventListener('scroll',syncEraserCursor,{passive:true,capture:true});
-new ResizeObserver(syncEraserCursor).observe(art);
-function settings(){if(tool==='erase')return {size:+$('eraserSize').value,hardness:+$('hardness').value};return {size:+$('size').value*($('brush').value==='fine'?.55:1),tip:$('brush').value,opacity:+$('opacity').value/100,color:$('color').value}}
+art.addEventListener('pointerup',e=>{if(e.pointerType==='touch')hideStrokeCursor();else queueMicrotask(()=>trackStrokeCursor(e))});
+art.addEventListener('pointerleave',hideStrokeCursor);
+art.addEventListener('pointercancel',hideStrokeCursor);
+window.addEventListener('blur',hideStrokeCursor);
+window.addEventListener('scroll',syncStrokeCursor,{passive:true,capture:true});
+new ResizeObserver(syncStrokeCursor).observe(art);
+function penDiameter(){return Number($('size').value)*($('brush').value==='fine'?.55:1)}
+function settings(){if(tool==='erase')return {size:+$('eraserSize').value,hardness:+$('hardness').value};return {size:penDiameter(),tip:$('brush').value,opacity:+$('opacity').value/100,color:$('color').value}}
 function syncWorkState(){
  const p=getPage();if(!p)return;
  const q=panelClip?.p===p?listPanels(p).findIndex(e=>e.op.id===panelClip.id):-1;
@@ -1563,6 +1565,7 @@ function showNewDims(){
 $('newRatio').onchange=$('newResolution').onchange=showNewDims;$('pageW').oninput=$('pageH').oninput=showNewDims;
 $('add').onclick=()=>{showNewDims();dialog('newPageDialog')};
 $('createPage').onclick=()=>{if($('createPage').disabled)return;const [w,h]=newDims();$('newPageDialog').close();if(onboarding){startChapter();chooseTool('pen')}add(page(null,w,h));setMode('draw')};
+$('brush').addEventListener('change',syncStrokeCursor);
 let opacityEdit=null;
 $('layerOpacity').oninput=e=>{const p=getPage();if(opacityEdit?.p!==p||opacityEdit?.i!==p.layer){remember(p);opacityEdit={p,i:p.layer}}layerInfo(p).opacity=+e.target.value;$('layerOpacityVal').value=e.target.value+'%';render();save()};
 $('layerOpacity').onchange=()=>{opacityEdit=null};
@@ -1570,7 +1573,7 @@ $('resetLayer').onclick=()=>{const p=getPage();remember(p);layerInfo(p).ops=[];i
 $('clearMask').onclick=()=>clearLasso();
 $('layerAdd').onclick=()=>{const p=getPage();if(p.layers.length>=16){msg('This prototype supports up to 16 layers per page.');return}remember();p.layers.push({name:'Drawing '+pad(p.layers.length),show:true,ops:[]});p.layer=p.layers.length-1;layerUI();editHint();render();save()};
 for(const key of ['threshold','weight','tone']){let dirty=false;$(key).oninput=e=>{if(!dirty){remember();dirty=true}getPage()[key]=+e.target.value;if(key==='tone')getPage().pencil=true;$(key+'Val').value=e.target.value+(key==='tone'?'%':'');viewOriginal=false;$('source').setAttribute('aria-pressed','false');cancelAnimationFrame(optionFrame);optionFrame=requestAnimationFrame(render);save()};$(key).onchange=()=>{dirty=false}}
-for(const key of ['size','opacity','eraserSize','hardness']){const update=()=>{$(key+'Val').value=$(key).value+(key==='opacity'||key==='hardness'?'%':' px');if(key==='eraserSize')syncEraserCursor()};$(key).oninput=update;update()}
+for(const key of ['size','opacity','eraserSize','hardness']){const update=()=>{$(key+'Val').value=$(key).value+(key==='opacity'||key==='hardness'?'%':' px');if(key==='eraserSize'||key==='size')syncStrokeCursor()};$(key).oninput=update;update()}
 $('light').onchange=e=>{remember();getPage().light=e.target.checked;render();save()};
 $('source').onclick=()=>{scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');viewOriginal=!viewOriginal;$('source').setAttribute('aria-pressed',viewOriginal);render()};
 $('undo').onclick=undo;$('redo').onclick=redo;
