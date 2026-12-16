@@ -8,7 +8,8 @@ const dialog=id=>$(id).showModal(), msg=(t)=>{clearTimeout(msg.timer);$('toast')
 let project={title:'Untitled chapter',index:0,pages:[]}, tool='pen', viewOriginal=false, mask=null, gesture=null, panelDrag=null, textDrag=null, activeText=null, lasso=null, lassoDraft=null, lassoDrag=null, cropData=null, cameraStream=null, timer=null, lastFrame=0, optionFrame=0, gestureFrame=0, undoSteps=[], redoSteps=[];
 const caches=new WeakMap(), getPage=()=>project.pages[project.index];
 const narrow=matchMedia('(max-width:680px)');
-let mode='draw',inspectorOpen=false,mobilePanel='layers',desktopLayersOpen=false,desktopContextOpen=false,scanOptionsOpen=true,chapterFrame=0;
+let mode='draw',inspectorOpen=false,mobilePanel='context',desktopLayersOpen=true,desktopContextOpen=true,scanOptionsOpen=true,chapterFrame=0;
+let deskFocus=false,deskStripOpen=false;
 const thumbnails=new WeakMap(), cutoutBitmaps=new WeakMap(), cutoutLoads=new WeakMap();
 const letteringFonts={comic:'700 SIZEpx "Comic Neue", sans-serif',action:'400 SIZEpx Bangers, sans-serif',hand:'700 SIZEpx Kalam, sans-serif',marker:'400 SIZEpx "Permanent Marker", sans-serif',classic:'700 SIZEpx system-ui, sans-serif'};
 const fontReady=Promise.all(Object.values(letteringFonts).slice(0,4).map(font=>document.fonts.load(font.replace('SIZE','32')).catch(()=>[])));
@@ -19,27 +20,36 @@ const contexts={pen:'Pen settings',erase:'Eraser settings',fill:'Fill settings',
 function attachToolSlots(){
  const phone=narrow.matches,toolSlot=$(phone?'mobileToolSlot':'desktopToolSlot');
  toolSlot.append($('toolbelt'),$('scanActions'));
- (phone?document.querySelector('.stageHead'):$('desktopPageSlot')).append($('stageActions'));
+ $(phone?'mobileActionSlot':'desktopPageSlot').append($('stageActions'));
  $(phone?'mobileInspectorSlot':'desktopInspectorSlot').append($('controls'));
  $(phone?'mobileViewSlot':'desktopViewSlot').append($('viewbar'));
 }
 function updateToolPanels(){
- const phone=narrow.matches, scan=mode==='scan', chapter=mode==='chapter', layers=phone?mobilePanel==='layers':desktopLayersOpen;
- $('desktopDock').hidden=phone||chapter;
- $('controls').hidden=chapter||onboarding||(phone?!inspectorOpen:scan?!scanOptionsOpen:!desktopContextOpen&&!desktopLayersOpen);
- $('inspectorTitle').textContent=scan?'Scan cleanup':layers?'Layers':contexts[tool];
- $('settingsToggle').hidden=phone||scan||chapter;
- $('settingsToggle').setAttribute('aria-expanded',String(desktopContextOpen&&!layers));
- $('settingsToggle').textContent='Settings';
+ const phone=narrow.matches,scan=mode==='scan',chapter=mode==='chapter';
+ const layers=!scan&&(phone?mobilePanel==='layers':desktopLayersOpen);
+ const properties=!scan&&(phone?mobilePanel==='context':desktopContextOpen);
+ const inspector=!chapter&&!onboarding&&!deskFocus&&(phone?inspectorOpen:scan?scanOptionsOpen:layers||properties);
+ $('desktopDock').hidden=phone||chapter||deskFocus;
+ $('mobileDeskDock').hidden=!phone||chapter||deskFocus;
+ $('deskRailLabel').textContent=scan?'CAPTURE':'TOOLS';
+ $('stage').dataset.inspector=String(inspector);
+ $('stage').dataset.panes=!scan&&properties&&layers?'both':'single';
+ document.body.dataset.deskFocus=String(deskFocus);
+ $('controls').hidden=!inspector;
+ $('inspectorTitle').textContent=scan?'Scan cleanup':layers&&properties?'Drawing inspector':layers?'Layers':contexts[tool];
+ $('settingsToggle').hidden=scan||chapter;
+ $('settingsToggle').setAttribute('aria-expanded',String(inspector&&properties));
+ $('settingsToggle').setAttribute('aria-controls','contextTools');
+ $('settingsToggle').textContent='Tool settings';
  $('scanPanel').hidden=!scan;syncBatchUI();$('drawPanel').hidden=scan;
- $('inspectToggle').textContent=phone?(scan?'Adjust':'Tools & layers'):(scan?'Scan options':'Layers');
- $('inspectToggle').setAttribute('aria-controls',phone?'controls':scan?'scanPanel':'layersPanel');
- $('inspectToggle').setAttribute('aria-expanded',String(phone?inspectorOpen:(scan?scanOptionsOpen:desktopLayersOpen)));
- $('contextTools').hidden=layers||(!phone&&!desktopContextOpen);
+ $('inspectToggle').textContent=scan?'Cleanup':'Layers';
+ $('inspectToggle').setAttribute('aria-controls',scan?'scanPanel':'layersPanel');
+ $('inspectToggle').setAttribute('aria-expanded',String(inspector&&(scan||layers)));
+ $('contextTools').hidden=!properties;
  $('layersPanel').hidden=!layers;
  $('showLayers').setAttribute('aria-pressed',String(layers));
- $('showContext').setAttribute('aria-pressed',String(!layers));
- $('showContext').textContent=contexts[tool];
+ $('showContext').setAttribute('aria-pressed',String(properties));
+ $('showContext').textContent='Tool settings';
  $('toolContextName').textContent=contexts[tool];
  $('brushPanel').hidden=tool!=='pen';
  $('eraserPanel').hidden=tool!=='erase';
@@ -47,6 +57,10 @@ function updateToolPanels(){
  $('selectPanel').hidden=tool!=='select';
  $('textPanel').hidden=tool!=='text';
  $('panelSettings').hidden=tool!=='panel';
+ $('deskFocus').setAttribute('aria-pressed',String(deskFocus));
+ $('deskFocus').title=deskFocus?'Restore the workspace':'Focus on the canvas';
+ $('deskFocus').querySelector('span').textContent=deskFocus?'Restore':'Focus';
+ $('deskPages').hidden=deskFocus||chapter||onboarding||!project.pages.length;
  if(tool==='panel')syncPanelSettings();
  if(tool==='text')syncTextPanel();
 }
@@ -64,7 +78,7 @@ function setMode(next){
  $('chapterMore').open=false;
  if(onboarding){showWelcome();return}
  document.body.dataset.home='false';$('export').hidden=false;
- if(mode!==next){inspectorOpen=false;desktopContextOpen=false;desktopLayersOpen=false}
+ if(mode!==next){inspectorOpen=false;deskFocus=false}
  if(mode!==next){scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');clearLasso(false);hideEraserCursor();panelDrag=null}mode=next;document.body.dataset.mode=next;
  for(const b of document.querySelectorAll('.modebar button'))b.setAttribute('aria-pressed',String(b.dataset.mode===next));
  const chapter=next==='chapter',scan=next==='scan';$('chapter').hidden=!chapter;$('stage').hidden=chapter;
@@ -74,23 +88,68 @@ function setMode(next){
   editHint();render();
  }else{pageUI()}
  if(!chapter)chapterFrame++;
- updateToolPanels();
+ updateToolPanels();syncDeskPages();
 }
 attachToolSlots();updateToolPanels();narrow.addEventListener('change',()=>{attachToolSlots();updateToolPanels()});
 document.querySelectorAll('.modebar button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+function openMobilePane(pane){
+ const open=!inspectorOpen||mobilePanel!==pane;
+ mobilePanel=pane;setInspector(open,true);
+}
 $('inspectToggle').onclick=()=>{
- if(narrow.matches){setInspector(!inspectorOpen,true);return}
- if(mode==='scan')scanOptionsOpen=!scanOptionsOpen;else{desktopLayersOpen=!desktopLayersOpen;desktopContextOpen=false}
+ if(narrow.matches){openMobilePane(mode==='scan'?'cleanup':'layers');return}
+ if(mode==='scan')scanOptionsOpen=!scanOptionsOpen;else desktopLayersOpen=!desktopLayersOpen;
  updateToolPanels();
 };
-$('settingsToggle').onclick=()=>{desktopContextOpen=!desktopContextOpen;desktopLayersOpen=false;updateToolPanels()};
+$('settingsToggle').onclick=()=>{
+ if(narrow.matches){openMobilePane('context');return}
+ desktopContextOpen=!desktopContextOpen;updateToolPanels();
+};
 $('closeInspector').onclick=()=>{
  if(narrow.matches){setInspector(false);if(document.activeElement?.tagName==='TEXTAREA')document.activeElement.blur();return}
  if(mode==='scan')scanOptionsOpen=false;
- desktopLayersOpen=false;desktopContextOpen=false;updateToolPanels();
+ else desktopLayersOpen=desktopContextOpen=false;
+ updateToolPanels();
 };
 $('showLayers').onclick=()=>{mobilePanel='layers';updateToolPanels()};
 $('showContext').onclick=()=>{mobilePanel='context';updateToolPanels()};
+$('deskFocus').onclick=()=>{
+ deskFocus=!deskFocus;inspectorOpen=false;updateToolPanels();
+ requestAnimationFrame(()=>{syncCanvasView();render()});
+};
+function deskPage(index,focus=false){
+ if(batchBusy){msg('Let the batch finish before switching pages.');return}
+ if(index<0||index>=project.pages.length||index===project.index)return;
+ selectPage(index);save();
+ if(focus)$('deskPageStrip').querySelector('[aria-current="page"]')?.focus({preventScroll:true});
+}
+function syncDeskPages(){
+ const strip=$('deskPageStrip'),n=project.pages.length,i=project.index;
+ $('deskPages').hidden=deskFocus||mode==='chapter'||onboarding||!n;
+ $('deskPrevPage').disabled=i<=0;$('deskNextPage').disabled=i>=n-1;
+ $('deskPagePicker').textContent='Page '+pad(i+1)+' / '+pad(n);
+ $('deskPagePicker').setAttribute('aria-expanded',String(deskStripOpen));
+ $('deskPagePicker').setAttribute('aria-label',(deskStripOpen?'Hide':'Show')+' chapter pages, page '+(i+1)+' of '+n);
+ strip.hidden=!deskStripOpen;
+ if(!deskStripOpen||!n)return;
+ const pageNames=JSON.stringify(project.pages.map(q=>q.name));
+ if(strip.dataset.names!==pageNames){
+  strip.dataset.names=pageNames;
+  strip.replaceChildren(...project.pages.map((p,index)=>{
+   const b=button(pad(index+1),()=>deskPage(index,true),'Open page '+(index+1)+' · '+p.name);
+   b.setAttribute('aria-label',b.title);return b;
+  }));
+ }
+ for(let j=0;j<strip.children.length;j++){
+  const b=strip.children[j];if(j===i)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ }
+ const active=strip.children[i];
+ if(active&&strip.clientWidth){if(active.offsetLeft<strip.scrollLeft)strip.scrollLeft=active.offsetLeft;else if(active.offsetLeft+active.offsetWidth>strip.scrollLeft+strip.clientWidth)strip.scrollLeft=active.offsetLeft+active.offsetWidth-strip.clientWidth}
+}
+$('deskPrevPage').onclick=()=>deskPage(project.index-1);
+$('deskNextPage').onclick=()=>deskPage(project.index+1);
+$('deskPagePicker').onclick=()=>{deskStripOpen=!deskStripOpen;syncDeskPages()};
+$('deskChapter').onclick=()=>setMode('chapter');
 const page=(image=null,w=960,h=1320,name='Blank page')=>({image,original:image,w,h,name,removeRules:false,threshold:157,weight:0,tone:65,light:true,ink:true,pencil:true,layers:[{name:'Background',show:true,ops:[]}],layer:0,stackVersion:2});
 const db=new Promise(resolve=>{try{const r=indexedDB.open('inkfold-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null)}catch{resolve(null)}});
 const storageId=p=>p.id??=(crypto.randomUUID?.()??(Date.now()+'-'+Math.random().toString(36).slice(2)));
@@ -161,7 +220,7 @@ function openChapter(p){
  if(!batchBusy)clearBatch();
  if(sampleReturn){sampleReturn=null;$('exitSample').hidden=true}
  clearTimeout(timer);storageId(p);project=upgradeProject(p);undoSteps=[];redoSteps=[];onboarding=false;$('welcome').hidden=true;
- panelClip=null;selectedPanel=null;activeText=null;desktopContextOpen=false;
+ panelClip=null;selectedPanel=null;activeText=null;
  setMode('draw');chooseTool('pen');selectPage(project.index);save();
 }
 async function keepCurrent(makeCheckpoint=false){
@@ -445,7 +504,7 @@ function layerUI(){
  if(tool==='panel')syncPanelSettings();
  if(tool==='text')$('textTargetLayer').textContent='New text goes on: '+layerName(p);
 }
-function refresh(){const p=getPage();syncBatchUI();$('title').value=project.title;$('pageLabel').textContent='PAGE '+pad(project.index+1);$('dim').textContent=p.w+' × '+p.h;for(const key of ['threshold','weight','tone']){$(key).value=p[key];$(key+'Val').value=p[key]+(key==='tone'?'%':'')} $('light').checked=p.light;$('removeRules').checked=!!p.removeRules;$('compareScan').disabled=!p.image;$('applyBatchCleanup').hidden=!p.batchId||project.pages.filter(q=>q.batchId===p.batchId).length<2;$('source').disabled=$('fit').disabled=!p.image; $('source').setAttribute('aria-pressed',viewOriginal);pageUI();layerUI();updateHistory();if(tool==='text')syncTextPanel();editHint();render()}
+function refresh(){const p=getPage();syncBatchUI();syncDeskPages();$('title').value=project.title;$('pageLabel').textContent='PAGE '+pad(project.index+1);$('dim').textContent=p.w+' × '+p.h;for(const key of ['threshold','weight','tone']){$(key).value=p[key];$(key+'Val').value=p[key]+(key==='tone'?'%':'')} $('light').checked=p.light;$('removeRules').checked=!!p.removeRules;$('compareScan').disabled=!p.image;$('applyBatchCleanup').hidden=!p.batchId||project.pages.filter(q=>q.batchId===p.batchId).length<2;$('source').disabled=$('fit').disabled=!p.image; $('source').setAttribute('aria-pressed',viewOriginal);pageUI();layerUI();updateHistory();if(tool==='text')syncTextPanel();editHint();render()}
 function luma(data,i){return (data[i]*54+data[i+1]*183+data[i+2]*19)/256}
 function grayFrom(c){const d=ctx(c).getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0;i<g.length;i++){let j=i*4;g[i]=255-(255-luma(d,j))*d[j+3]/255}return g}
 function normalize(g,w,h){
@@ -1016,6 +1075,18 @@ function syncCanvasView(){
  $('zoomRead').value=Math.round(scale*100)+'%';
  syncEraserCursor();
 }
+function sizePhoneDesk(){
+ if(!narrow.matches||$('stage').hidden||onboarding)return;
+ const board=document.querySelector('#stage .board'),box=board.getBoundingClientRect(),style=getComputedStyle(board);
+ const dock=$('mobileDeskDock').getBoundingClientRect().height,pages=$('deskPages').getBoundingClientRect().height;
+ // Keep page navigation above the dock on phones without covering the bottom of the paper.
+ const available=innerHeight-(box.top+scrollY)-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-dock-pages-14;
+ const value=Math.max(218,Math.floor(available))+'px';
+ if($('stage').style.getPropertyValue('--desk-phone-height')!==value)$('stage').style.setProperty('--desk-phone-height',value);
+}
+const deskLayoutObserver=new ResizeObserver(sizePhoneDesk);
+for(const node of [document.querySelector('.topbar'),document.querySelector('#stage .stageHead'),$('workState'),$('mobileViewSlot'),$('mobileDeskDock'),$('deskPages')])deskLayoutObserver.observe(node);
+window.addEventListener('resize',sizePhoneDesk);
 function resetCanvasView(){zoomFactor=1;viewport.scrollLeft=viewport.scrollTop=0}
 function changeZoom(factor,x,y){
  const r=art.getBoundingClientRect(),vr=viewport.getBoundingClientRect();
@@ -1136,10 +1207,13 @@ window.visualViewport?.addEventListener('resize',()=>{
 function editHint(){syncWorkState();if(tool==='panel'&&mode==='draw'){$('hint').textContent=newFrameArmed?'Drag to draw the new '+frameNames[$('panelShape').value].toLowerCase()+', even inside another frame.':frameMode==='move'?'Drag a frame to move it, or drag its corner to scale it.':currentPanel()?'Drag a corner to reshape it. Use Move to reposition or scale.':'Drag to draw a panel, or click a border to edit it.';return}const hints={pen:'Draw on',erase:'Erase from',fill:'Fill an enclosed area on',select:'Circle the artwork you want to move on',text:'Use the Text panel to add lettering.'};const p=getPage();$('hint').textContent=mode==='scan'?'Straighten, then compare your scan with Original.':(tool==='text'?(currentText(p)?'Drag the highlighted box to move it.':hints.text):(p?hints[tool]+' '+layerName(p)+'.':''))}
 $('tools').addEventListener('click',e=>{
  const t=e.target.closest('[data-tool]');if(!t)return;
- mobilePanel='context';
- if(!narrow.matches){desktopContextOpen=true;desktopLayersOpen=false}
- chooseTool(t.dataset.tool);
- if(narrow.matches)setInspector(true,tool==='text');
+ const next=t.dataset.tool,phone=narrow.matches;
+ if(!phone)desktopContextOpen=true;
+ const openProperties=!phone?false:next==='panel'||next==='text';
+ if(phone&&(openProperties||inspectorOpen))mobilePanel='context';
+ chooseTool(next);
+ if(openProperties)setInspector(true,next==='text');
+
 });
 const fillSwatches=[...document.querySelectorAll('[data-fill-color]')];
 function syncFill(){
@@ -1493,6 +1567,7 @@ $('light').onchange=e=>{remember();getPage().light=e.target.checked;render();sav
 $('source').onclick=()=>{scanCompare=false;$('compareScan').setAttribute('aria-pressed','false');viewOriginal=!viewOriginal;$('source').setAttribute('aria-pressed',viewOriginal);render()};
 $('undo').onclick=undo;$('redo').onclick=redo;
 window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&deskFocus&&!document.querySelector('dialog[open]')){$('deskFocus').click();return}
  if(e.key==='Escape'&&mode==='draw'&&tool==='panel'&&(panelDrag||newFrameArmed)&&!document.querySelector('dialog[open]')){panelDrag=null;newFrameArmed=false;syncPanelSettings();editHint();render();return}
  if(e.key==='Escape'&&mode==='draw'&&tool==='select'&&!document.querySelector('dialog[open]')){clearLasso();return}
  if(!(e.ctrlKey||e.metaKey)||e.altKey||mode==='chapter'||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||document.querySelector('dialog[open]'))return;

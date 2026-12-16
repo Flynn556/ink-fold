@@ -356,3 +356,109 @@ body[data-mode=draw][data-tool=panel][data-panel-mode=draw] #viewport:not(.hand)
 #panelTargetLayer{flex:1 1 100%;margin:0;color:var(--muted)}
 #textTargetLayer{display:block;margin:4px 0}
 @media(max-width:680px){.panelModeBar button{min-height:44px}}
+
+/* InkFold drafting desk: toolbar, paper and inspector are separate surfaces. */
+.deskCommands{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;min-width:0}
+#stage .stageHead{margin:0;min-width:0}
+#stage .stageMeta{min-width:0}
+#stage #workSubtitle{display:none}
+#stage .stageMeta h1{margin-top:0;font-size:clamp(17px,2vw,24px);white-space:nowrap}
+#stage #pageLabel{white-space:nowrap}
+#stage #desktopViewSlot{border:0;padding:0}
+#stage #desktopViewSlot .viewbar{margin:0}
+#stage #desktopViewSlot .viewbar button,#stage #mobileViewSlot .viewbar button{min-height:34px}
+#stage .desktopDock{padding:7px 4px;margin:0;min-width:0;border-radius:8px}
+.deskRailLabel{font:600 9px var(--mono);color:var(--muted);text-align:center;display:block;margin:6px 0 9px;letter-spacing:.08em}
+.deskPages{display:grid;gap:5px;border:1px solid var(--line);background:#1b1b1f;border-radius:8px;padding:4px 7px;min-width:0}
+.deskPageBar,.deskPageActions{display:flex;align-items:center;gap:4px;min-width:0}
+.deskPageBar{justify-content:space-between}
+.deskPagesLabel{font:650 9px var(--mono);letter-spacing:.08em;color:var(--muted)}
+.deskPageBar button,#deskPageStrip button{min-height:30px;padding:3px 7px;font-size:11px}
+#deskPrevPage,#deskNextPage{font-size:20px;line-height:1;min-width:31px}
+#deskPagePicker{font-family:var(--mono)}
+#deskPagePicker[aria-expanded=true],#deskPageStrip [aria-current=page]{border-color:var(--accent);color:#ffd2c5;background:var(--accent-soft)}
+#deskPageStrip{position:relative;display:flex;gap:5px;overflow-x:auto;padding:4px;scrollbar-width:thin}
+#deskPageStrip button{flex:none;min-width:37px;aspect-ratio:4/5;background:var(--panel2);font-family:var(--mono)}
+#stage .workState{font-size:12px;margin:0;padding:2px 1px;min-height:18px}
+#stage .stageFoot{margin:0;min-height:12px}
+#stage .stageFoot #hint{text-transform:none;letter-spacing:0;font:500 11px system-ui,sans-serif}
+#stage .stageFoot .localNote{white-space:nowrap}
+#deskFocus{border:1px solid var(--line);background:var(--panel2);padding-inline:7px}
+#deskFocus[aria-pressed=true],#settingsToggle[aria-expanded=true],#inspectToggle[aria-expanded=true]{background:var(--accent-soft);border-color:var(--accent);color:#ffd0c0}
+@media(min-width:681px){
+ body:not([data-home=true]):not([data-mode=chapter]) .shell{max-width:1980px;padding:10px clamp(9px,2vw,30px) 12px}
+ #stage{display:grid;column-gap:8px;row-gap:6px;align-items:start;min-width:0;grid-template-columns:64px minmax(0,1fr) clamp(218px,23vw,296px);grid-template-areas:"head head head" "rail state inspector" "rail board inspector" "rail pages inspector" "rail foot inspector"}
+ #stage[data-inspector=false]{grid-template-columns:64px minmax(0,1fr);grid-template-areas:"head head" "rail state" "rail board" "rail pages" "rail foot"}
+ body[data-desk-focus=true] #stage{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "state" "board" "foot"}
+ #stage .stageHead{grid-area:head;align-items:center;padding:4px 0 7px;border-bottom:1px solid var(--line)}
+ #stage #desktopDock{grid-area:rail}
+ #stage .workState{grid-area:state}
+ #stage .board{grid-area:board;min-width:0}
+ #stage #deskPages{grid-area:pages}
+ #stage .stageFoot{grid-area:foot}
+ #stage #desktopInspectorSlot{grid-area:inspector;position:static;pointer-events:auto;min-width:0;width:100%}
+ #stage[data-inspector=false] #desktopInspectorSlot{display:none}
+ #stage #desktopInspectorSlot #controls{overflow:auto;max-height:calc(100dvh - 126px);min-height:110px;box-shadow:none}
+ #stage #desktopInspectorSlot #drawPanel{padding:0}
+ #stage #desktopInspectorSlot #contextTools,#stage #desktopInspectorSlot #layersPanel{padding:10px 11px}
+ #stage #desktopInspectorSlot #toolContextName{display:block;margin:0 0 5px}
+ #stage[data-panes=both] #contextTools{max-height:clamp(153px,43dvh,490px);overflow:auto;border-bottom:1px solid var(--line)}
+ #stage #desktopToolSlot .toolbelt{display:block;padding:0}
+ #stage #desktopToolSlot .tools,#stage #desktopToolSlot .scanActions{display:flex;flex-direction:column;width:100%;gap:4px}
+ #stage #desktopToolSlot button{min-height:46px;min-width:0;width:100%;padding:4px 2px;flex-direction:column;gap:2px;white-space:normal}
+ #stage #desktopToolSlot button .uiLabel{display:inline;font-size:10px;line-height:1.12;text-align:center}
+ #stage #desktopToolSlot button .uiIcon{width:18px;height:18px}
+ #stage .artViewport{height:clamp(280px,calc(100dvh - 209px),1220px)}
+ body[data-desk-focus=true] #stage .artViewport{height:clamp(300px,calc(100dvh - 163px),1260px)}
+ #stage #mobileDeskDock,#stage #mobileViewSlot{display:none}
+}
+@media(min-width:681px) and (max-width:960px){
+ #stage .stageHead{flex-wrap:wrap;gap:5px}
+ #stage .deskCommands{flex:1 1 100%;justify-content:space-between;gap:4px}
+ #stage .artViewport{height:clamp(260px,calc(100dvh - 234px),1000px)}
+}
+@media(max-width:680px){
+ #stage #desktopDock,#stage .deskCommands{display:none}
+ #stage .stageHead{padding:0 0 3px}
+ #stage .stageMeta{display:flex;gap:7px;align-items:center}
+ #stage #mobileViewSlot .viewbar{margin:2px 0 3px;gap:2px;flex-wrap:nowrap}
+ #stage #mobileViewSlot .viewbar button{min-height:39px;padding:4px 6px}
+ #stage .artViewport{height:clamp(218px,var(--desk-phone-height,calc(100dvh - 338px)),880px)}
+ #stage #deskPages{margin-top:5px;padding:3px 5px}
+ #stage #deskPages .deskPagesLabel{display:none}
+ #stage #deskPages button{min-height:40px}
+ #stage #deskPages .deskPageBar{justify-content:space-between}
+ #stage #deskPages .deskPageActions{gap:5px}
+ #stage #deskPages #deskPrevPage,#stage #deskPages #deskNextPage{min-width:41px}
+ #stage .stageFoot{margin:4px 0 0}
+ body:not([data-home=true]):not([data-mode=chapter]):not([data-desk-focus=true]) .shell{padding-bottom:calc(113px + env(safe-area-inset-bottom,0px))}
+ #stage .mobileDeskDock{position:fixed;z-index:7;inset:auto 0 0;background:#1a191d;border-top:1px solid var(--line);padding:4px 7px max(4px,env(safe-area-inset-bottom,0px));box-shadow:0 -5px 20px #0005}
+ #stage #mobileToolSlot .toolbelt{padding:0;display:block}
+ #stage #mobileToolSlot .tools{border:none;background:transparent;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:0;gap:2px;max-width:none}
+ #stage #mobileToolSlot .tools button{min-width:0;min-height:45px;display:flex;flex-direction:column;gap:2px;padding:2px}
+ #stage #mobileToolSlot .tools button .uiLabel{display:inline;font-size:9px}
+ #stage #mobileToolSlot .scanActions{margin:0;display:flex;justify-content:center;gap:5px}
+ #stage #mobileActionSlot .stageActions{justify-content:center;flex-wrap:nowrap;gap:4px;margin-top:3px}
+ #stage #mobileActionSlot .stageActions button{min-height:39px;padding:4px 8px}
+ #stage #mobileActionSlot #undo,#stage #mobileActionSlot #redo{min-width:42px}
+ #stage #mobileActionSlot #undo .uiLabel,#stage #mobileActionSlot #redo .uiLabel{display:none}
+ #mobileInspectorSlot #controls{max-height:min(47dvh,410px)}
+ body[data-desk-focus=true] #stage .artViewport{height:clamp(218px,var(--desk-phone-height,calc(100dvh - 195px)),880px)}
+}
+@media(max-width:355px){
+ #stage #mobileViewSlot #actualSize{padding-inline:4px}
+ #stage #mobileViewSlot #panView .uiLabel,#stage #mobileViewSlot #fitView .uiLabel{display:none}
+ #stage #mobileActionSlot .stageActions button{padding-inline:5px;font-size:11px}
+}
+
+@media(max-width:680px){
+ body:not([data-home=true]):not([data-mode=chapter]) .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:5px 6px;min-height:0;padding:6px 10px}
+ body:not([data-home=true]):not([data-mode=chapter]) .topbar .brand{grid-column:1;grid-row:1}
+ body:not([data-home=true]):not([data-mode=chapter]) .topbar .topActions{grid-column:2;grid-row:1;flex-wrap:nowrap;gap:5px}
+ body:not([data-home=true]):not([data-mode=chapter]) .topbar .modebar{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(3,1fr);width:100%;padding:3px}
+ body:not([data-home=true]):not([data-mode=chapter]) .topbar .modebar button{min-height:34px;padding:4px 6px}
+}
+@media(max-width:450px){
+ body:not([data-home=true]):not([data-mode=chapter]) .topActions #save{display:none}
+ body:not([data-home=true]):not([data-mode=chapter]) .brand span{display:none}
+}
