@@ -350,6 +350,9 @@ button.primaryGhost:hover{background:#323236}
 .panelModeBar button[aria-pressed=true]{background:#563631;color:#ffdcce;border-color:#b46f61}
 .panelModeBar #panelModeMove[aria-pressed=true]{background:#203e51;color:#c8ecff;border-color:#5384a6}
 #panelModeHelp{margin:5px 0 9px}
-body[data-mode=draw][data-tool=panel][data-panel-mode=move] .board canvas{cursor:grab}
-body[data-mode=draw][data-tool=panel][data-panel-mode=move] .board canvas:active{cursor:grabbing}
+body[data-mode=draw][data-tool=panel][data-panel-mode=move] #viewport:not(.hand) #art{cursor:default}
+body[data-mode=draw][data-tool=panel][data-panel-mode=draw] #viewport:not(.hand) #art{cursor:crosshair}
+body[data-mode=draw][data-tool=panel][data-panel-mode=draw] #viewport:not(.hand) #art.panel-point-cursor{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='15' viewBox='0 0 12 15'%3E%3Cpath d='M1 1v10l2.75-2.2 2 4.2 2-1-2-4.2H10Z' fill='%23111111' stroke='%23ffffff' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") 1 1,default}
+#panelTargetLayer{flex:1 1 100%;margin:0;color:var(--muted)}
+#textTargetLayer{display:block;margin:4px 0}
 @media(max-width:680px){.panelModeBar button{min-height:44px}}
