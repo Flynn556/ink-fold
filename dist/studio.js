@@ -1546,13 +1546,21 @@ function dimensionsAt(w,h,longEdge){
  const scale=longEdge/Math.max(w,h);
  return [Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale))];
 }
-const newDims=()=> $('newResolution').value==='custom'?[Number($('pageW').value),Number($('pageH').value)]:dimensionsAt(960,1320,Number($('newResolution').value));
+// Ratios define geometry only. Print trim and bleed are separate from pixel size.
+const blankRatios={inkfold:[8,11],paper:[1,Math.SQRT2],manga:[2,3],comic:[53,82],tall:[5,8]};
+function newDims(){
+ const key=$('newRatio').value;
+ if(key==='custom')return [$('pageW').valueAsNumber,$('pageH').valueAsNumber];
+ const [w,h]=blankRatios[key]??blankRatios.inkfold;
+ return dimensionsAt(w,h,Number($('newResolution').value));
+}
 function showNewDims(){
  const [w,h]=newDims(),good=[w,h].every(n=>Number.isInteger(n)&&n>=128&&n<=5000)&&w*h<=12000000;
- $('customPage').hidden=$('newResolution').value!=='custom';$('createPage').disabled=!good;
- $('newDimensions').value=good?w+' × '+h+' px':'Use 128–5,000 px per side, up to 12 megapixels.';
+ const custom=$('newRatio').value==='custom';
+ $('customPage').hidden=!custom;$('newResolutionField').hidden=custom;$('createPage').disabled=!good;
+ $('newDimensions').value=good?w.toLocaleString()+' × '+h.toLocaleString()+' px':'Use 128–5,000 px per side, up to 12 megapixels.';
 }
-$('newResolution').onchange=showNewDims;$('pageW').oninput=$('pageH').oninput=showNewDims;
+$('newRatio').onchange=$('newResolution').onchange=showNewDims;$('pageW').oninput=$('pageH').oninput=showNewDims;
 $('add').onclick=()=>{showNewDims();dialog('newPageDialog')};
 $('createPage').onclick=()=>{if($('createPage').disabled)return;const [w,h]=newDims();$('newPageDialog').close();if(onboarding){startChapter();chooseTool('pen')}add(page(null,w,h));setMode('draw')};
 let opacityEdit=null;

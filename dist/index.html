@@ -169,9 +169,21 @@
 
 <dialog id="newPageDialog">
  <div class="dialogHead"><h2>New blank page</h2><button data-close="newPageDialog" aria-label="Close">✕</button></div>
- <p>Choose the canvas size. Every option keeps the same portrait proportions.</p>
- <label class="resolutionField">Canvas resolution (long edge)<select id="newResolution"><option value="1320" selected>Standard · 1,320 px</option><option value="1080">1,080 px</option><option value="1920">1,920 px</option><option value="2048">2K · 2,048 px</option><option value="2560">QHD · 2,560 px</option><option value="3840">4K · 3,840 px</option><option value="custom">Custom width and height</option></select></label>
- <div id="customPage" class="pageSize" hidden><label>Width <input type="number" id="pageW" min="128" max="5000" value="960"></label><label>Height <input type="number" id="pageH" min="128" max="5000" value="1320"></label></div>
+ <label class="resolutionField" for="newRatio">Aspect ratio (width : height)
+  <select id="newRatio">
+   <option value="inkfold" selected>InkFold standard · 8:11</option>
+   <option value="paper">Manga paper (A/B series) · 1:1.414</option>
+   <option value="manga">Manga paperback · 2:3</option>
+   <option value="comic">US comic · 1:1.55</option>
+   <option value="tall">Tall paperback · 5:8</option>
+   <option value="custom">Custom width and height</option>
+  </select>
+ </label>
+ <label id="newResolutionField" class="resolutionField" for="newResolution">Resolution (long edge)
+  <select id="newResolution"><option value="1320" selected>Standard · 1,320 px</option><option value="1080">1,080 px</option><option value="1920">1,920 px</option><option value="2048">2K · 2,048 px</option><option value="2560">QHD · 2,560 px</option><option value="3840">4K · 3,840 px</option></select>
+ </label>
+ <div id="customPage" class="pageSize" hidden><label>Width (px) <input type="number" id="pageW" min="128" max="5000" value="960"></label><label>Height (px) <input type="number" id="pageH" min="128" max="5000" value="1320"></label></div>
+ <p class="toolNote">Ratios set the canvas shape, not print trim, bleed, or DPI.</p>
  <output id="newDimensions" class="resolutionNote" aria-live="polite"></output>
  <div class="actions"><button id="createPage" class="accent">Create page</button></div>
 </dialog>
@@ -182,4 +194,4 @@
  <div id="chapterLibraryList"></div>
  <div class="actions"><button id="libraryOpenBackup">Open backup</button><button id="libraryNew" class="accent">New chapter</button></div>
 </dialog><dialog id="recoveryDialog"><div class="dialogHead"><h2>Recover saved work</h2><button data-close="recoveryDialog" aria-label="Close">✕</button></div><p>Recovery points stay in this browser. Keep a downloaded JSON backup for another device.</p><div id="recoveryList"></div></dialog><div id="toast" role="status"></div><div id="printPages"></div>
-<script src="studio.js?v=15-studio-desk"></script></body></html>
+<script src="studio.js?v=15-page-ratios"></script></body></html>
