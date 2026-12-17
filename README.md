@@ -27,7 +27,7 @@ To make a new public link, sign in to [Netlify Drop](https://app.netlify.com/dro
 
 ## Bring your drawings with you
 
-The ZIP contains the app, not your drawings. In the **old** site on the browser/device with your work, open **Export → Editable project • JSON**. On the new site or local preview, choose **Export → Open project backup** and select your file. Import replaces the chapter currently open there, so back it up first if needed.
+The ZIP contains the app, not your drawings. In the **old** site on the browser/device with your work, open **Export → Editable project • JSON**. On the new site or local preview, choose **Export → Open project backup** and select your file. The backup opens as a separate chapter. Editable backups can include original scans, so keep them private.
 
 Projects are stored in the current browser, not synced across devices or addresses. Keep your JSON backups somewhere safe. Don't put them in the public `dist` folder or a public repository.
 
@@ -49,3 +49,12 @@ Projects are stored in the current browser, not synced across devices or address
 ## v15 visual update
 
 The folded-corner mark, charcoal-and-coral palette and responsive drawing desk now use a single icon family. On desktop, tools are left, zoom and Hand are in the middle, and undo/settings/layers are right. Chapter uses larger, uncropped thumbnails; secondary actions such as Backup and New chapter are under **More**. The welcome comparison is the same Night Bus sample processed in InkFold, not a change to the user's work. Projects, local storage, and export formats remain compatible with v14.
+
+
+## Reuse a background or separately scanned character
+
+1. Open the source project and its page. Choose **Draw → Layers → Copy page** (or **Chapter → More → Copy current page**). **Whole page** takes a snapshot of the visible artwork. **Scan ink only** copies the cleaned scanned ink without the paper.
+2. Switch projects in the same tab and open the destination page. In **Layers**, select where to insert and choose **Paste as layer**. Move the new layer beneath any characters it should sit behind. Use **Move / resize image** to adjust the placement.
+3. For a panel-shaped crop, put the frame on a separate layer. Select the image layer and choose the frame under **Clip layer to panel**. You can move the image independently, reshape the frame or remove the mask. Use PNG or Print / PDF to export the layered composition; clean ink SVG remains a scan-only export.
+
+Copied pages do not share edits with the source or with each other. This clipboard lasts until you reload the tab; pasted layers are saved in the destination project and included in its editable backup.

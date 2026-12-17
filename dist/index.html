@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Turn your notebook manga into a finished chapter."><title>InkFold Studio</title><link rel="stylesheet" href="studio.css?v=15-pen-cursor"><body data-mode="draw">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Turn your notebook manga into a finished chapter."><title>InkFold Studio</title><link rel="stylesheet" href="studio.css?v=15-background-layers"><body data-mode="draw">
 <svg class="iconDefs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><symbol id="i-pen" viewBox="0 0 24 24"><path d="m5 15 9-9 4 4-9 9-5 1zM12 8l4 4"/></symbol><symbol id="i-erase" viewBox="0 0 24 24"><path d="m5 13 7-8a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-6 7H9zM9 9l7 7m-4 3h8"/></symbol><symbol id="i-fill" viewBox="0 0 24 24"><path d="m4 12 7-8 7 8-7 7a2 2 0 0 1-3 0l-4-4a2 2 0 0 1 0-3zM4 13h13M8 3l7 8m5 5c-2 2-2 4 0 4s2-2 0-4z"/></symbol><symbol id="i-select" viewBox="0 0 24 24"><path stroke-dasharray="2 2" d="M20 10c0 4-4 7-9 7s-8-2-8-6 4-7 9-7 8 2 8 6Z"/><path d="M13 17c1 2 3 3 5 3"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14m-3 0h6"/></symbol><symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16"/></symbol><symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol><symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6c0 4-2 6-6 6h-1c-2 0-3-1-4-2l-4-5a1.6 1.6 0 0 1 2-2z"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M10 5 5 10l5 5M5 10h9a5 5 0 0 1 5 5v3"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="m14 5 5 5-5 5m5-5h-9a5 5 0 0 0-5 5v3"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8 5-8 5-8-5zM4 13l8 5 8-5m-16 4 8 5 8-5"/></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3.4"/></symbol><symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol></svg>
 <header class="topbar">
  <div class="brand"><div class="brandMark" aria-hidden="true"></div><div>InkFold<span>STUDIO</span></div></div>
@@ -146,6 +146,13 @@
    <div id="layersPanel">
     <div class="subHead"><span>Layers</span><button id="layerAdd" title="Add drawing layer" aria-label="Add drawing layer">＋</button></div>
     <div id="layers"></div><p id="layerOrderTip" class="layerTip">Drag ≡ or use Up and Down on the handle to reorder. Swipe left or use ⋯ to delete.</p>
+    <div class="layerTransfer"><button id="copyPage" type="button">Copy page</button><button id="pastePage" type="button" disabled>Paste as layer</button></div>
+    <p id="copyStatus" class="toolNote layerCopyStatus" hidden></p>
+    <button id="positionImage" type="button" hidden>Move / resize image</button>
+    <label id="layerClipField" hidden>Clip layer to panel
+     <select id="layerClip" aria-describedby="layerClipNote"></select>
+     <span id="layerClipNote" class="toolNote"></span>
+    </label>
     <label>Layer opacity <output id="layerOpacityVal"></output><input id="layerOpacity" type="range" min="0" max="100" value="100"></label>
     <button id="resetLayer" type="button">Reset this layer’s edits</button>
    </div>
@@ -157,7 +164,7 @@
     <h1 class="srOnly">Chapter board</h1><label for="title" class="srOnly">Chapter title</label><input id="title" class="chapterTitle" value="Untitled chapter" maxlength="55" placeholder="Untitled chapter" title="Edit chapter title">
    </div>
    <div class="chapterActions"><button id="chapterImport" class="accent"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-upload"></use></svg><span class="uiLabel">Add photos</span></button><button id="add"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg><span class="uiLabel">Blank page</span></button>
-    <details id="chapterMore"><summary title="More chapter actions"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="uiLabel">More</span></summary><div class="chapterMenu"><button id="chapterLibrary">All chapters</button><button id="moveChapter">Back up / Move to another device</button><button id="newChapter">New chapter</button><button id="demo">Try a sample</button></div></details>
+    <details id="chapterMore"><summary title="More chapter actions"><svg class="uiIcon" aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="uiLabel">More</span></summary><div class="chapterMenu"><button id="chapterLibrary">All chapters</button><button id="copyChapterPage" type="button">Copy current page</button><button id="moveChapter">Back up / Move to another device</button><button id="newChapter">New chapter</button><button id="demo">Try a sample</button></div></details>
    </div>
   </div>
   <div id="pages" class="pageGrid"></div>
@@ -187,6 +194,23 @@
  <output id="newDimensions" class="resolutionNote" aria-live="polite"></output>
  <div class="actions"><button id="createPage" class="accent">Create page</button></div>
 </dialog>
+<dialog id="pageCopyDialog" aria-labelledby="pageCopyTitle">
+ <div class="dialogHead"><h2 id="pageCopyTitle">Copy page</h2><button data-close="pageCopyDialog" aria-label="Close">✕</button></div>
+ <p id="pageCopyNote">Copy the visible artwork as one image. The original stays editable. The copy is available in this tab until you reload.</p>
+ <p id="pageCopyError" role="status" hidden></p>
+ <div class="actions"><button id="copyScanInk" type="button">Scan ink only</button><button id="copyFullPage" type="button" class="accent">Whole page</button></div>
+</dialog>
+<dialog id="imagePositionDialog" aria-labelledby="imagePositionTitle">
+ <div class="dialogHead"><h2 id="imagePositionTitle">Move / resize image</h2><button data-close="imagePositionDialog" aria-label="Cancel positioning">✕</button></div>
+ <p>Drag the preview to move the image under the panel. Use Scale to resize it.</p>
+ <div class="placementPreview"><canvas id="placementArt" role="img" aria-label="Page preview with the selected image"></canvas></div>
+ <div class="placementFields">
+  <label>Left (px)<input id="imageX" type="number" step="1"></label>
+  <label>Top (px)<input id="imageY" type="number" step="1"></label>
+  <label>Scale (%)<input id="imageScale" type="number" min="5" max="800" step="1"></label>
+ </div>
+ <div class="actions"><button id="centerImage" type="button">Center image</button><button data-close="imagePositionDialog" type="button">Cancel</button><button id="applyImagePosition" type="button" class="accent">Apply</button></div>
+</dialog>
 <dialog id="exportDialog"><div class="dialogHead"><h2>Export your work</h2><button data-close="exportDialog">✕</button></div><p>Keep your original photo and preserve the chapter as an editable backup.</p><label class="resolutionField">PNG resolution (long edge)<select id="pngResolution"><option value="native">Original canvas size</option><option value="1080">1,080 px</option><option value="1920">1,920 px</option><option value="2048">2K · 2,048 px</option><option value="2560">QHD · 2,560 px</option><option value="3840">4K · 3,840 px</option></select></label><output id="pngDimensions" class="resolutionNote" aria-live="polite"></output><p id="chapterExportSummary" class="resolutionNote"></p><div class="exportBtns"><button id="png">This page • PNG</button><button id="batchPng">Whole chapter • PNG ZIP</button><button id="saveOriginal">Original scan file</button><button id="svg">Clean ink only • SVG paths</button><button id="print">Chapter • Print / PDF</button><button id="backup">Editable project • JSON</button><button id="restore">Open project backup</button><button id="checkpoint">Save recovery point</button><button id="recovery">Recover saved work</button></div><input type="file" accept=".json,application/json" id="projectFile" hidden></dialog>
 <dialog id="libraryDialog">
  <div class="dialogHead"><h2>Your chapters</h2><button data-close="libraryDialog" aria-label="Close">✕</button></div>
@@ -194,4 +218,4 @@
  <div id="chapterLibraryList"></div>
  <div class="actions"><button id="libraryOpenBackup">Open backup</button><button id="libraryNew" class="accent">New chapter</button></div>
 </dialog><dialog id="recoveryDialog"><div class="dialogHead"><h2>Recover saved work</h2><button data-close="recoveryDialog" aria-label="Close">✕</button></div><p>Recovery points stay in this browser. Keep a downloaded JSON backup for another device.</p><div id="recoveryList"></div></dialog><div id="toast" role="status"></div><div id="printPages"></div>
-<script src="studio.js?v=15-pen-cursor"></script></body></html>
+<script src="studio.js?v=15-background-layers"></script></body></html>

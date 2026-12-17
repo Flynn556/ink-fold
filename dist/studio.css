@@ -464,3 +464,16 @@ body[data-mode=draw][data-tool=panel][data-panel-mode=draw] #viewport:not(.hand)
  body:not([data-home=true]):not([data-mode=chapter]) .topActions #save{display:none}
  body:not([data-home=true]):not([data-mode=chapter]) .brand span{display:none}
 }
+
+/* Page-to-layer transfer and non-destructive placement */
+.layerTransfer{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.layerTransfer button{flex:1 1 auto}
+.layerCopyStatus{overflow-wrap:anywhere;margin:5px 0}
+#positionImage,#layerClipField{margin-top:8px}
+#layerClip{display:block;width:100%;margin:5px 0 1px}
+#pageCopyDialog,#imagePositionDialog{width:min(92vw,510px)}
+.placementPreview{display:grid;place-items:center;background:#151518;padding:6px;border-radius:6px}
+#placementArt{display:block;max-width:100%;height:auto;touch-action:none;cursor:move;background:repeating-conic-gradient(#ddd 0% 25%,#fff 0% 50%) 0 0/16px 16px}
+.placementFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.placementFields input{width:100%;min-height:36px}
+@media(max-width:680px){.layerTransfer button,#positionImage,#layerClip{min-height:42px}}

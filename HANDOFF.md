@@ -38,7 +38,11 @@ The Eraser cursor previews the size in canvas pixels scaled to the displayed pag
 
 ## Manga panels
 
-In Draw, choose Panel and drag corner to corner. Borders stay on a dedicated Panels layer without covering the art or clipping subsequent strokes. New panels are selected when created. Click or tap an existing border, or use the Panel dropdown, to edit its thickness, opacity, and color separately.
+New panels, pen strokes, fills, and lettering go on the selected visible layer; existing objects stay on their layers. Panel **Draw** creates shapes and reshapes individual corners. **Move** repositions or scales the frame with a rectangular box; it does not move existing artwork. **Clip drawing to this panel** only applies to new strokes and fills.
+
+## Reusing backgrounds
+
+Copy the current page (whole page or transparent scan ink) and paste into another chapter as an independent image layer. The clipboard stays in the same tab. Move or resize the image without altering the source. **Clip layer to panel** is a separate persistent mask for regular drawing layers: the target frame must be on another layer, reshaping the frame changes the mask, and hiding the frame's layer does not disable the mask. If the frame is deleted, the linked layer stays masked until a different frame is chosen or clipping is removed. Undo and editable backups retain the link and image positioning; full-art exports bake the mask, never the editing guides.
 
 ## Paper-first workflow (v13)
 

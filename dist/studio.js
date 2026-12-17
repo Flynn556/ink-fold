@@ -10,6 +10,7 @@ const caches=new WeakMap(), getPage=()=>project.pages[project.index];
 const narrow=matchMedia('(max-width:680px)');
 let mode='draw',inspectorOpen=false,mobilePanel='context',desktopLayersOpen=true,desktopContextOpen=true,scanOptionsOpen=true,chapterFrame=0;
 let deskFocus=false,deskStripOpen=false;
+let pageCopy=null,copyJob=false,placement=null;
 const thumbnails=new WeakMap(), cutoutBitmaps=new WeakMap(), cutoutLoads=new WeakMap();
 const letteringFonts={comic:'700 SIZEpx "Comic Neue", sans-serif',action:'400 SIZEpx Bangers, sans-serif',hand:'700 SIZEpx Kalam, sans-serif',marker:'400 SIZEpx "Permanent Marker", sans-serif',classic:'700 SIZEpx system-ui, sans-serif'};
 const fontReady=Promise.all(Object.values(letteringFonts).slice(0,4).map(font=>document.fonts.load(font.replace('SIZE','32')).catch(()=>[])));
@@ -297,7 +298,7 @@ function stepHistory(from,to){
  const p=getPage(),i=from.findLastIndex(e=>e.p===p);if(i===-1)return;
  const state=from.splice(i,1)[0].state;storeStep(to,p);
  for(const k of Object.keys(p))if(!Object.hasOwn(state,k))delete p[k];
- Object.assign(p,state);panelEdit=null;panelDrag=null;newFrameArmed=false;caches.delete(p);mask=null;viewOriginal=false;textDrag=null;clearLasso(false);revealLayer=null;refresh();save();
+ Object.assign(p,state);thumbnails.delete(p);panelEdit=null;panelDrag=null;newFrameArmed=false;caches.delete(p);mask=null;viewOriginal=false;textDrag=null;clearLasso(false);revealLayer=null;refresh();save();
 }
 function undo(){stepHistory(undoSteps,redoSteps)}
 function redo(){stepHistory(redoSteps,undoSteps)}
@@ -501,9 +502,181 @@ function layerUI(){
  target.scrollTop=scrollTop;syncReveal();
  const l=layerInfo(p);$('layerOpacity').value=l.opacity??100;$('layerOpacityVal').value=(l.opacity??100)+'%';
  $('resetLayer').disabled=!l.ops.length&&!(p.layer===0&&p.scanEdits?.pencil?.ops?.length);
+ syncLayerTransfer(p);
  if(tool==='panel')syncPanelSettings();
  if(tool==='text')$('textTargetLayer').textContent='New text goes on: '+layerName(p);
 }
+// Copy a render, not the source project or its private original scan.
+const pageImageOp=(p,i=p.layer)=>p.layers[i]?.ops.find(o=>o.kind==='pageImage');
+function validPageImage(o){
+ return typeof o.url==='string'&&o.url.length<70000000&&/^data:image\/png;base64,/.test(o.url)&&
+  [o.x,o.y].every(n=>Number.isFinite(n)&&Math.abs(n)<=50000)&&
+  [o.w,o.h].every(n=>Number.isFinite(n)&&n>0&&n<=40000);
+}
+function transferPanels(p,i){
+ return listPanels(p).map(({op,i:layer},index)=>({op,layer,index})).filter(x=>x.layer!==i);
+}
+function applyLayerClip(c,p,i,framePreview=null){
+ const id=p.layers[i]?.clipPanelId;if(!id||i<=0)return;
+ const target=listPanels(p).find(x=>x.op.id===id&&x.i!==i)?.op;
+ if(!target){c.beginPath();c.rect(0,0,0,0)}else polygon(c,frameInner(target===framePreview?.from?framePreview.to:target));
+ c.clip();
+}
+function syncLayerTransfer(p){
+ const i=p.layer,l=p.layers[i],clipId=l?.clipPanelId,select=$('layerClip'),field=$('layerClipField');
+ $('pastePage').disabled=!pageCopy||p.layers.length>=16;
+ $('copyStatus').hidden=!pageCopy;
+ $('copyStatus').textContent=pageCopy?(p.layers.length>=16?'Free a layer slot to paste.':'Ready to paste: '+pageCopy.name):'';
+ $('positionImage').hidden=!pageImageOp(p);
+ const targets=i>0?transferPanels(p,i):[];
+ field.hidden=i<=0||(!targets.length&&!clipId&&!pageImageOp(p));
+ select.replaceChildren(new Option('No clipping',''));
+ let found=false;
+ for(const {op,layer,index} of targets){
+  const on=!!clipId&&op.id===clipId;found||=on;
+  select.add(new Option('Panel '+pad(index+1)+' · '+frameNames[frameShape(op)]+' · '+layerName(p,layer),String(index),false,on));
+ }
+ if(clipId&&!found&&i>0)select.add(new Option('Missing panel · layer hidden','missing',false,true));
+ if(!clipId)select.value='';
+ select.disabled=!targets.length&&!clipId;
+ $('layerClipNote').textContent=select.disabled?'Draw a panel on a different layer first.':clipId&&!found?'Choose another panel or No clipping to show the layer.':'Only the part of this layer inside the chosen frame is visible.';
+}
+$('layerClip').onchange=()=>{
+ const p=getPage(),i=p.layer,l=p.layers[i],value=$('layerClip').value;
+ if(i<=0||!l||value==='missing')return;
+ const target=value===''?null:transferPanels(p,i).find(x=>x.index===+value)?.op;
+ if(value!==''&&!target)return;
+ if(target?.id&&l.clipPanelId===target.id)return;
+ remember(p);clearLasso(false);
+ if(target)l.clipPanelId=target.id??=(textID());else delete l.clipPanelId;
+ thumbnails.delete(p);layerUI();render();save();
+};
+function openPageCopy(){
+ const p=getPage();if(!p)return;
+ $('chapterMore').open=false;
+ $('copyScanInk').hidden=!layerExists(p,-1);
+ $('pageCopyError').hidden=true;
+ dialog('pageCopyDialog');
+}
+$('copyPage').onclick=$('copyChapterPage').onclick=openPageCopy;
+async function copyPage(inkOnly){
+ if(copyJob)return;
+ const p=getPage();if(!p)return;
+ copyJob=true;$('copyScanInk').disabled=$('copyFullPage').disabled=true;
+ $('pageCopyError').hidden=true;
+ try{
+  let f;
+  if(inkOnly){
+   if(!layerExists(p,-1))throw Error();
+   const b=await base(p);await warmCutouts(p);
+   f=blank(p.w,p.h);drawLayer(ctx(f),editedScan(p,b,-1,null,null,true),layerInfo(p,-1).opacity);
+   if(!liftable(f)){
+    $('pageCopyError').textContent='No scan ink to copy. Check the scan cleanup or choose Whole page.';
+    $('pageCopyError').hidden=false;return;
+   }
+  }else f=await compose(p);
+  const url=f.toDataURL('image/png');
+  if(!$('pageCopyDialog').open||p!==getPage())return;
+  const name=(inkOnly?'Ink · ':'')+((p.name==='Blank page'?project.title:p.name)||'Copied page').slice(0,48);
+  const op={kind:'pageImage',x:0,y:0,w:f.width,h:f.height,url};
+  if(!validPageImage(op))throw Error();
+  pageCopy={name,op};
+  $('pageCopyDialog').close();syncLayerTransfer(p);msg('Page copied. Switch projects, then choose Layers → Paste as layer.');
+ }catch{
+  $('pageCopyError').textContent='Could not copy this page.';$('pageCopyError').hidden=false;
+ }finally{copyJob=false;$('copyScanInk').disabled=$('copyFullPage').disabled=false}
+}
+$('copyScanInk').onclick=()=>copyPage(true);
+$('copyFullPage').onclick=()=>copyPage(false);
+$('pastePage').onclick=()=>{
+ const p=getPage(),anchor=p.layer;if(!pageCopy||p.layers.length>=16||!layerExists(p,anchor))return;
+ const {name,op:source}=pageCopy;
+ const s=Math.min(p.w/source.w,p.h/source.h,1);
+ const w=source.w*s,h=source.h*s;
+ const op={...source,x:Math.round((p.w-w)/2),y:Math.round((p.h-h)/2),w,h,fitW:w,fitH:h};
+ remember(p);clearLasso(false);
+ p.layer=p.layers.push({name,show:true,ops:[op]})-1;
+ p.layerOrder=layerOrderWithMove(p,p.layer,anchor,true);
+ thumbnails.delete(p);layerUI();editHint();render();save();
+ msg('Pasted as a new layer. Reorder it or choose a panel to clip it.');
+};
+const imagePlacementCanvas=$('placementArt');
+function positionShape(d){
+ const op=d.from,scale=d.scale/100;
+ return {...op,x:d.x,y:d.y,w:d.fitW*scale,h:d.fitH*scale};
+}
+function syncImageFields(d){
+ $('imageX').value=d.x;$('imageY').value=d.y;$('imageScale').value=d.scale;
+}
+async function showImagePlacement(){
+ const d=placement;if(!d)return;
+ if(d.busy){d.rerun=true;return}
+ d.busy=true;d.rerun=false;const op=positionShape(d);
+ try{
+  await warmCutouts(d.p);
+  const texture=cutoutBitmaps.get(d.from);if(!texture)throw Error();
+  cutoutBitmaps.set(op,texture);
+  const f=await compose(d.p,false,null,d.i,null,null,{from:d.from,to:op});
+  if(d!==placement)return;
+  const c=ctx(imagePlacementCanvas),w=imagePlacementCanvas.width,h=imagePlacementCanvas.height;
+  c.clearRect(0,0,w,h);c.drawImage(f,0,0,w,h);
+ }catch{if(d===placement){$('imagePositionDialog').close();msg('Could not open the image preview.')}}
+ finally{d.busy=false;if(d===placement&&d.rerun)queueImagePlacement()}
+}
+let positionFrame=0;
+function queueImagePlacement(){cancelAnimationFrame(positionFrame);positionFrame=requestAnimationFrame(showImagePlacement)}
+$('positionImage').onclick=()=>{
+ const p=getPage(),i=p.layer,from=pageImageOp(p,i);if(!from)return;
+ // Older or restored copies without reference dimensions can still be repositioned.
+ const fitW=Number.isFinite(from.fitW)&&from.fitW>0&&from.fitW<=5000?from.fitW:from.w;
+ const fitH=Number.isFinite(from.fitH)&&from.fitH>0&&from.fitH<=5000?from.fitH:from.h;
+ const scale=clamp(Math.round(from.w/fitW*100),5,800);
+ placement={p,i,from,fitW,fitH,x:Math.round(from.x),y:Math.round(from.y),scale,drag:null};
+ const s=Math.min(1,440/p.w,310/p.h,Math.max(120,innerHeight*.39)/p.h);
+ imagePlacementCanvas.width=Math.max(1,Math.round(p.w*s));imagePlacementCanvas.height=Math.max(1,Math.round(p.h*s));
+ syncImageFields(placement);dialog('imagePositionDialog');queueImagePlacement();
+};
+function imageField(d,id,field,lo,hi){
+ const v=$(id).valueAsNumber;if(Number.isFinite(v))d[field]=clamp(Math.round(v),lo,hi);
+}
+function updateImageFields(d){
+ imageField(d,'imageX','x',-40000,40000);imageField(d,'imageY','y',-40000,40000);imageField(d,'imageScale','scale',5,800);
+}
+for(const id of ['imageX','imageY','imageScale']){
+ $(id).oninput=()=>{if(placement){updateImageFields(placement);queueImagePlacement()}};
+ $(id).onchange=()=>{if(placement)syncImageFields(placement)};
+}
+$('centerImage').onclick=()=>{
+ const d=placement;if(!d)return;
+ const target=listPanels(d.p).find(e=>e.op.id===d.p.layers[d.i].clipPanelId)?.op;
+ const r=target??{x:0,y:0,w:d.p.w,h:d.p.h},o=positionShape(d);
+ d.x=Math.round(r.x+(r.w-o.w)/2);d.y=Math.round(r.y+(r.h-o.h)/2);
+ syncImageFields(d);queueImagePlacement();
+};
+imagePlacementCanvas.onpointerdown=e=>{
+ const d=placement;if(!d||e.button!==0||!e.isPrimary)return;
+ d.drag={id:e.pointerId,x:e.clientX,y:e.clientY,ox:d.x,oy:d.y};
+ imagePlacementCanvas.setPointerCapture(e.pointerId);
+};
+imagePlacementCanvas.onpointermove=e=>{
+ const d=placement,g=d?.drag;if(g?.id!==e.pointerId)return;
+ const r=imagePlacementCanvas.getBoundingClientRect();
+ d.x=clamp(Math.round(g.ox+(e.clientX-g.x)*d.p.w/r.width),-40000,40000);
+ d.y=clamp(Math.round(g.oy+(e.clientY-g.y)*d.p.h/r.height),-40000,40000);
+ syncImageFields(d);queueImagePlacement();
+};
+imagePlacementCanvas.onpointerup=imagePlacementCanvas.onpointercancel=imagePlacementCanvas.onlostpointercapture=e=>{
+ if(placement?.drag?.id===e.pointerId)placement.drag=null;
+};
+$('applyImagePosition').onclick=()=>{
+ const d=placement;if(!d)return;
+ updateImageFields(d);const o=positionShape(d);
+ if(d.p===getPage()&&pageImageOp(d.p,d.i)===d.from&&['x','y','w','h'].some(k=>o[k]!==d.from[k])){
+  remember(d.p);clearLasso(false);Object.assign(d.from,o);thumbnails.delete(d.p);render();save();
+ }
+ $('imagePositionDialog').close();
+};
+$('imagePositionDialog').addEventListener('close',()=>{if(!$('imagePositionDialog').open){placement=null;cancelAnimationFrame(positionFrame)}});
 function refresh(){const p=getPage();syncBatchUI();syncDeskPages();$('title').value=project.title;$('pageLabel').textContent='PAGE '+pad(project.index+1);$('dim').textContent=p.w+' × '+p.h;for(const key of ['threshold','weight','tone']){$(key).value=p[key];$(key+'Val').value=p[key]+(key==='tone'?'%':'')} $('light').checked=p.light;$('removeRules').checked=!!p.removeRules;$('compareScan').disabled=!p.image;$('applyBatchCleanup').hidden=!p.batchId||project.pages.filter(q=>q.batchId===p.batchId).length<2;$('source').disabled=$('fit').disabled=!p.image; $('source').setAttribute('aria-pressed',viewOriginal);pageUI();layerUI();updateHistory();if(tool==='text')syncTextPanel();editHint();render()}
 function luma(data,i){return (data[i]*54+data[i+1]*183+data[i+2]*19)/256}
 function grayFrom(c){const d=ctx(c).getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0;i<g.length;i++){let j=i*4;g[i]=255-(255-luma(d,j))*d[j+3]/255}return g}
@@ -788,7 +961,7 @@ function syncPanelSettings(){
 }
 function pickPanel(p,op,fromList=false){
  if(op&&!op.id)op.id=textID();
- selectedPanel=op?{p,id:op.id}:null;frameListPick=op&&fromList?selectedPanel:null;panelEdit=null;if(op)newFrameArmed=false;
+ selectedPanel=op?{p,id:op.id}:null;syncLayerTransfer(p);frameListPick=op&&fromList?selectedPanel:null;panelEdit=null;if(op)newFrameArmed=false;
  syncPanelSettings();editHint();render();
 }
 function drawMask(p){
@@ -899,7 +1072,11 @@ function paint(c,o){
  c.save();clip(c,o.mask);
  if(o.kind==='panel'){paintPanel(c,o);c.restore();return}
  if(o.kind==='lassoCut'){c.globalCompositeOperation='destination-out';polygon(c,o.points);c.fill('evenodd');c.restore();return}
- if(o.kind==='cutout'){const texture=cutoutBitmaps.get(o);if(texture)c.drawImage(texture,o.x,o.y);c.restore();return}
+ if(o.kind==='cutout'||o.kind==='pageImage'){
+  const texture=cutoutBitmaps.get(o);
+  if(texture){if(o.kind==='pageImage')c.drawImage(texture,o.x,o.y,o.w,o.h);else c.drawImage(texture,o.x,o.y)}
+  c.restore();return;
+ }
 
  if(o.kind==='letter'){
   if(!(o.text||'').trim()){c.restore();return}
@@ -928,16 +1105,16 @@ function editedScan(p,b,i,preview=null,framePreview=null,inkOnly=false){
 function drawLayer(c,can,opacity=100){c.save();c.globalAlpha=opacity/100;c.drawImage(can,0,0);c.restore()}
 function warmCutouts(p){
  const jobs=[];for(const l of [...p.layers,...Object.values(p.scanEdits||{})])for(const o of l.ops||[]){
-  if(o.kind!=='cutout'||cutoutBitmaps.has(o))continue;
+  if(!['cutout','pageImage'].includes(o.kind)||cutoutBitmaps.has(o))continue;
   let job=cutoutLoads.get(o);if(!job){job=imgFrom(o.url).then(i=>cutoutBitmaps.set(o,i)).catch(()=>{});cutoutLoads.set(o,job)}jobs.push(job);
  }return Promise.all(jobs);
 }
-function renderLayer(p,b,i,preview=null,drag=null,reuse=null,framePreview=null,pencilPreview=null){
+function renderLayer(p,b,i,preview=null,drag=null,reuse=null,framePreview=null,pencilPreview=null,position=null){
  const f=reuse??blank(p.w,p.h),c=ctx(f),l=layerInfo(p,i);
  if(reuse)c.clearRect(0,0,p.w,p.h);
  if(i===0){c.fillStyle='#fff';c.fillRect(0,0,p.w,p.h);if(b&&p.pencil)drawLayer(c,editedScan(p,b,-2,null,pencilPreview),layerInfo(p,-2).opacity)}
  if(i===-1&&b)c.drawImage(b.ink,0,0);
- for(const o of l.ops){if(i===0&&o.kind==='letter'&&!o.onActiveLayer)continue;if(drag?.s.cutId&&o.id===drag.s.cutId)continue;paint(c,o===framePreview?.from?framePreview.to:o)}
+ for(const o of l.ops){if(i===0&&o.kind==='letter'&&!o.onActiveLayer)continue;if(drag?.s.cutId&&o.id===drag.s.cutId)continue;paint(c,o===framePreview?.from?framePreview.to:o===position?.from?position.to:o)}
  if(preview)paint(c,preview);
  if(framePreview?.append)paint(c,framePreview.to);
  if(drag&&!drag.s.cutId)paint(c,{kind:'lassoCut',points:drag.s.points});
@@ -950,7 +1127,7 @@ function legacyLettering(p,preview,drag){
  if(drag&&!drag.s.cutId)paint(c,{kind:'lassoCut',points:drag.s.points});
  return f;
 }
-async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=null,framePreview=null){
+async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=null,framePreview=null,position=null){
  const f=blank(p.w,p.h),c=ctx(f),b=await base(p);
  if(orig&&b){c.fillStyle='#fff';c.fillRect(0,0,p.w,p.h);c.drawImage(b.original,0,0);return f}
  await warmCutouts(p);if(letterEntries(p).length)await fontReady;
@@ -960,7 +1137,12 @@ async function compose(p,orig=false,preview=null,previewLayer=p.layer,floating=n
  for(const i of paintOrder(p)){
   if(layerVisible(p,i)){
    const l=layerInfo(p,i);
-   if(i<1||l.ops.length||stroke(i)||framePreview?.layer===i){scratch??=blank(p.w,p.h);drawLayer(c,renderLayer(p,b,i,stroke(i),onLayer(i),scratch,framePreview?.layer===i?framePreview:null,framePreview?.layer===-2?framePreview:null),l.opacity)}
+   if(i<1||l.ops.length||stroke(i)||framePreview?.layer===i){
+    scratch??=blank(p.w,p.h);
+    c.save();applyLayerClip(c,p,i,framePreview);
+    drawLayer(c,renderLayer(p,b,i,stroke(i),onLayer(i),scratch,framePreview?.layer===i?framePreview:null,framePreview?.layer===-2?framePreview:null,position),l.opacity);
+    c.restore();
+   }
   }
   if(i===-1&&layerVisible(p,0)){const legacy=legacyLettering(p,stroke(0),onLayer(0));if(legacy)drawLayer(c,legacy,p.layers[0].opacity)}
  }
@@ -1041,7 +1223,7 @@ async function prepareLasso(d){
  try{
   const b=await base(p);await warmCutouts(p);if(letterEntries(p).length)await fontReady;if(lasso!==s)return;
   const full=renderLayer(p,b,i),fc=ctx(full);if(i===0){const legacy=legacyLettering(p);if(legacy)fc.drawImage(legacy,0,0)}
-  const f=blank(bounds.w,bounds.h),c=ctx(f);c.translate(-bounds.left,-bounds.top);polygon(c,points);c.clip('evenodd');c.drawImage(full,0,0);
+  const f=blank(bounds.w,bounds.h),c=ctx(f);c.translate(-bounds.left,-bounds.top);polygon(c,points);c.clip('evenodd');applyLayerClip(c,p,i);c.drawImage(full,0,0);
   if(!liftable(f)){clearLasso();msg('No artwork inside that outline on the selected layer.');return}
   s.piece=f;lassoUI();render();
  }catch{if(lasso===s)clearLasso();msg('Could not prepare that selection.')}
@@ -1375,7 +1557,7 @@ art.addEventListener('pointerup',e=>{
     const o=panelGesture(d,pos(art,e));
     if(d.edit){
      if(o&&o.w>=4&&o.h>=4&&frameChanged(d.edit.op,o)){
-      remember(d.p);Object.assign(d.edit.op,o);syncPanelSettings();editHint();save();
+      remember(d.p);Object.assign(d.edit.op,o);syncPanelSettings();syncLayerTransfer(d.p);editHint();save();
      }
      render();
     }else if(o)savePanel(d.p,o,d.layer,d.origin);else render();
@@ -1692,10 +1874,11 @@ function validOp(o){
  if(!o)return false;
  if(o.kind==='panel')return [o.x,o.y,o.w,o.h].every(n=>Number.isInteger(n)&&n>=0&&n<=5000)&&o.w>=4&&o.h>=4&&Number.isInteger(o.weight)&&o.weight>=1&&o.weight<=40&&(o.opacity===undefined||(Number.isInteger(o.opacity)&&o.opacity>=0&&o.opacity<=100))&&(o.id===undefined||(typeof o.id==='string'&&o.id.length<=100))&&typeof o.color==='string'&&/^#[a-f0-9]{6}$/i.test(o.color);
  if(o.kind==='lassoCut')return Array.isArray(o.points)&&o.points.length>=3&&o.points.length<=4096&&o.points.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(Number.isFinite));
+ if(o.kind==='pageImage')return validPageImage(o);
  if(o.kind==='cutout')return typeof o.id==='string'&&Number.isFinite(o.x)&&Number.isFinite(o.y)&&typeof o.url==='string'&&o.url.length<24000000&&/^data:image\/png;base64,/.test(o.url);
  return ['pen','erase','fill','letter'].includes(o.kind);
 }
-function validProject(p){return p&&typeof p.title==='string'&&Number.isInteger(p.index)&&p.index>=0&&Array.isArray(p.pages)&&p.pages.length<=100&&p.index<p.pages.length&&p.pages.every(q=>q&&typeof q.name==='string'&&Number.isInteger(q.w)&&q.w>=1&&q.w<=5000&&Number.isInteger(q.h)&&q.h>=1&&q.h<=5000&&q.w*q.h<=12000000&&[q.image,q.original].every(u=>u===null||typeof u==='string'&&/^data:image\/(png|jpeg);base64,/.test(u))&&[q.threshold,q.weight,q.tone].every(Number.isFinite)&&Math.abs(q.weight)<=3&&Array.isArray(q.layers)&&q.layers.length>0&&q.layers.length<=16&&Number.isInteger(q.layer)&&q.layer>=(q.image?-2:0)&&q.layer<q.layers.length&&(!q.scanEdits||Object.values(q.scanEdits).every(l=>l&&Array.isArray(l.ops)&&l.ops.every(validOp)))&&q.layers.every(l=>l&&typeof l.name==='string'&&Array.isArray(l.ops)&&l.ops.every(validOp)))}
+function validProject(p){return p&&typeof p.title==='string'&&Number.isInteger(p.index)&&p.index>=0&&Array.isArray(p.pages)&&p.pages.length<=100&&p.index<p.pages.length&&p.pages.every(q=>q&&typeof q.name==='string'&&Number.isInteger(q.w)&&q.w>=1&&q.w<=5000&&Number.isInteger(q.h)&&q.h>=1&&q.h<=5000&&q.w*q.h<=12000000&&[q.image,q.original].every(u=>u===null||typeof u==='string'&&/^data:image\/(png|jpeg);base64,/.test(u))&&[q.threshold,q.weight,q.tone].every(Number.isFinite)&&Math.abs(q.weight)<=3&&Array.isArray(q.layers)&&q.layers.length>0&&q.layers.length<=16&&Number.isInteger(q.layer)&&q.layer>=(q.image?-2:0)&&q.layer<q.layers.length&&(!q.scanEdits||Object.values(q.scanEdits).every(l=>l&&Array.isArray(l.ops)&&l.ops.every(validOp)))&&q.layers.every(l=>l&&typeof l.name==='string'&&(l.clipPanelId===undefined||(typeof l.clipPanelId==='string'&&l.clipPanelId.length<=100))&&Array.isArray(l.ops)&&l.ops.every(validOp)))}
 $('projectFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const {version,project:p}=JSON.parse(await f.text());if(version!==1||!validProject(p))throw Error();if(!await keepCurrent())return;if($('exportDialog').open)$('exportDialog').close();delete p.id;openChapter(p);msg('Backup opened as a separate chapter.')}catch{msg('This is not a readable InkFold project backup.')}};
 $('print').onclick=async()=>{const target=$('printPages');target.replaceChildren();$('print').disabled=true;try{for(const p of project.pages){const f=await compose(p),i=await imgFrom(f.toDataURL('image/png'));target.append(i)}$('exportDialog').close();window.print()}catch{msg('Could not prepare the chapter for printing.')}finally{$('print').disabled=false}};
 function demoSource(){const f=blank(720,990),c=ctx(f),paper=c.createLinearGradient(0,0,720,990);paper.addColorStop(0,'#d6cec1');paper.addColorStop(.58,'#fff8e9');paper.addColorStop(1,'#e6d8c3');c.fillStyle=paper;c.fillRect(0,0,720,990);
